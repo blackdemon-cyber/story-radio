@@ -5,7 +5,7 @@ import java.net.*;
 import java.security.*;
 
 public final class Updates {
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = Version.VALUE;
     private static final String REPO = "blackdemon-cyber/story-radio";
     private static HttpURLConnection open(URL url) throws IOException {
         for (int i=0; i<6; i++) {

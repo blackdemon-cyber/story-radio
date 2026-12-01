@@ -12,7 +12,7 @@ For Android, use JDK 17, Gradle 8.9 and Android SDK 35. In `launcher/android`, r
 ## Updates and releases
 The installed launcher checks stable GitHub Releases for this repository. It offers a matching newer installer and downloads it only after confirmation. Size and GitHub's SHA-256 release asset digest must match before the launcher offers to open the installer. The system installer handles installation. A public release needs a three-part version, e.g. v1.0.1, and the asset filenames in the build scripts.
 
-Keep the desktop package version, shared Updates.VERSION, Android versionName, monotonically increasing versionCode, and release workflow version in sync when making releases. The launchers built without macOS notarisation or Windows Authenticode are unsigned by a publisher certificate. Windows or macOS may prompt about the publisher.
+Change the root VERSION file to a higher three-part version to build and publish a new release. The Android version code, desktop metadata and update checker use that same version. The launchers built without macOS notarisation or Windows Authenticode are unsigned by a publisher certificate. Windows or macOS may prompt about the publisher.
 
 For upgradable Android releases configure repository Actions secrets `ANDROID_KEYSTORE_B64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` using one backed-up private release keystore. Never commit the keystore or passwords. CI builds a separately labelled preview APK when those secrets are absent. A preview cannot update into the production app while preserving its private app data.
 

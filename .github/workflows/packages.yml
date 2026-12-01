@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/packages.yml']
+    paths: ['VERSION', '.github/workflows/packages.yml']
 permissions:
   contents: read
 concurrency:
@@ -86,4 +86,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.0 packages/* --target "$GITHUB_SHA" --title "Story Radio 1.0.0" --notes "Install the matching desktop package or Android APK. An APK labelled preview is for testing and uses a separate app identity. See BUILD.md for update and signing details."
+          version=$(cat VERSION)
+          gh release create "v$version" packages/* --target "$GITHUB_SHA" --title "Story Radio $version" --notes "Install the matching desktop package or Android APK. An APK labelled preview is for testing and uses a separate app identity. See BUILD.md for update and signing details."

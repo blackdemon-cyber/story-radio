@@ -1,9 +1,21 @@
 plugins { id 'com.android.application' version '8.7.3' }
+def releaseVersion=file('../../VERSION').text.trim()
+def numbers=releaseVersion.tokenize('.').collect { it.toInteger() }
+assert numbers.size()==3 && numbers.every { it>=0 && it<1000 }
+def generateVersion=tasks.register('generateRadioVersion') {
+    inputs.property('version',releaseVersion)
+    outputs.dir(layout.buildDirectory.dir('generated/radio'))
+    doLast {
+        def out=layout.buildDirectory.file('generated/radio/radio/Version.java').get().asFile
+        out.parentFile.mkdirs()
+        out.text='package radio; public final class Version { public static final String VALUE = "' + releaseVersion + '"; }'
+    }
+}
 android {
     namespace 'radio.android'
     compileSdk 35
-    defaultConfig { applicationId 'io.github.blackdemoncyber.storyradio'; minSdk 26; targetSdk 35; versionCode 10000; versionName '1.0.0' }
-    sourceSets.main.java.srcDirs += '../shared'
+    defaultConfig { applicationId 'io.github.blackdemoncyber.storyradio'; minSdk 26; targetSdk 35; versionCode (numbers[0]*1000000+numbers[1]*1000+numbers[2]); versionName releaseVersion }
+    sourceSets.main.java.srcDirs += ['../shared',layout.buildDirectory.dir('generated/radio').get().asFile]
     sourceSets.main.assets.srcDirs += '../../reader'
     signingConfigs {
         if(System.getenv('RADIO_STORE')) {
@@ -24,3 +36,5 @@ dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.webkit:webkit:1.12.1'
 }
+
+tasks.named('preBuild').configure { dependsOn(generateVersion) }
