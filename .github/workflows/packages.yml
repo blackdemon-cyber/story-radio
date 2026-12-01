@@ -1,0 +1,89 @@
+name: Package Story Radio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/packages.yml']
+permissions:
+  contents: read
+concurrency:
+  group: story-radio-packages
+  cancel-in-progress: false
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/prepare.py
+      - run: node --check reader/player.js && python -m py_compile scripts/*.py
+      - run: tar czf reader.tar.gz reader
+      - uses: actions/upload-artifact@v4
+        with: {name: bundled-reader, path: reader.tar.gz, retention-days: 2, compression-level: 0}
+  desktop:
+    needs: assets
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: bundled-reader}
+      - run: tar xzf reader.tar.gz
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils
+      - run: python3 scripts/desktop.py
+        if: runner.os != 'Windows'
+      - run: python scripts/desktop.py
+        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@v4
+        with: {name: 'installer-${{ matrix.os }}', path: 'out/*', compression-level: 0}
+  android:
+    needs: assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: bundled-reader}
+      - run: tar xzf reader.tar.gz
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - name: Build Android installer
+        working-directory: launcher/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          RADIO_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          RADIO_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RADIO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p ../../out
+          if [ -n "$KEYSTORE" ]; then
+            export RADIO_STORE="$RUNNER_TEMP/radio.jks"
+            trap 'rm -f "$RADIO_STORE"' EXIT
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RADIO_STORE"
+            gradle assembleRelease
+            cp build/outputs/apk/release/*.apk ../../out/Story-Radio-Android.apk
+          else
+            gradle assembleDebug
+            cp build/outputs/apk/debug/*.apk ../../out/Story-Radio-Android-preview.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with: {name: installer-android, path: 'out/*.apk', compression-level: 0}
+  release:
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'installer-*', path: packages, merge-multiple: true}
+      - name: Publish installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 packages/* --target "$GITHUB_SHA" --title "Story Radio 1.0.0" --notes "Install the matching desktop package or Android APK. An APK labelled preview is for testing and uses a separate app identity. See BUILD.md for update and signing details."

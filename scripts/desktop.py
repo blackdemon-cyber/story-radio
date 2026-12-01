@@ -1,0 +1,20 @@
+import pathlib, platform, shutil, subprocess, urllib.request, zipfile
+root=pathlib.Path(__file__).resolve().parents[1]
+work=root/'build'; classes=work/'classes'; packages=work/'packages'; lib=work/'lib'; out=root/'out'
+for p in (classes,packages,lib,out):p.mkdir(parents=True,exist_ok=True)
+dep=lib/'json.jar'
+urllib.request.urlretrieve('https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar',dep)
+subprocess.run(['javac','--release','21','-cp',str(dep),'-d',str(classes),str(root/'launcher/desktop/Launcher.java'),str(root/'launcher/shared/Updates.java')],check=True)
+shutil.copytree(root/'reader',classes/'web',dirs_exist_ok=True)
+# Use a single application JAR so the launcher class path also contains org.json.
+with zipfile.ZipFile(dep) as jar:
+    for name in jar.namelist():
+        if name.startswith('org/json/') and name.endswith('.class'):jar.extract(name,classes)
+dep.unlink()
+subprocess.run(['jar','--create','--file',str(lib/'radio.jar'),'-C',str(classes),'.'],check=True)
+osname=platform.system()
+kind={'Windows':'exe','Linux':'deb','Darwin':'dmg'}[osname]
+options={'Windows':['--win-menu','--win-shortcut','--win-upgrade-uuid','a6fdaea1-2ec3-43b0-9622-a16de07c43b5'],'Linux':['--linux-shortcut','--linux-package-name','story-radio','--linux-maintainer','storyradio@users.noreply.github.com'],'Darwin':['--mac-package-identifier','io.github.blackdemoncyber.storyradio']}[osname]
+subprocess.run(['jpackage','--type',kind,'--name','Story Radio','--app-version','1.0.0','--vendor','Story Radio','--input',str(lib),'--main-jar','radio.jar','--main-class','radio.Launcher','--add-modules','java.desktop,jdk.httpserver,java.net.http,jdk.crypto.ec','--dest',str(packages),*options],check=True)
+suffix={'Windows':'Windows-x64','Linux':'Linux-x64','Darwin':'macOS-'+('arm64' if platform.machine()=='arm64' else 'x64')}[osname]
+shutil.copy2(next(packages.glob('*.'+kind)),out/('Story-Radio-'+suffix+'.'+kind))

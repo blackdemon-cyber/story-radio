@@ -1,0 +1,16 @@
+import {KokoroTTS, env, modelEnvironment} from './kokoro.js';
+const root=new URL('./',import.meta.url).href;
+env.wasmPaths=root;
+modelEnvironment.allowLocalModels=true;
+modelEnvironment.allowRemoteModels=false;
+modelEnvironment.localModelPath=root;
+modelEnvironment.backends.onnx.wasm.numThreads=1;
+let model;
+self.onmessage=async ({data})=>{
+  try {
+    model ||= KokoroTTS.from_pretrained('model',{device:'wasm',dtype:'q8'});
+    const tts=await model;
+    const audio=await tts.generate(data.text,{voice:data.voice,speed:1});
+    self.postMessage({samples:audio.audio,hz:audio.sampling_rate},[audio.audio.buffer]);
+  } catch(e){model=null;self.postMessage({error:String(e.message||e)});}
+};

@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'radio.android'
+    compileSdk 35
+    defaultConfig { applicationId 'io.github.blackdemoncyber.storyradio'; minSdk 26; targetSdk 35; versionCode 10000; versionName '1.0.0' }
+    sourceSets.main.java.srcDirs += '../shared'
+    sourceSets.main.assets.srcDirs += '../../reader'
+    signingConfigs {
+        if(System.getenv('RADIO_STORE')) {
+            release {
+                storeFile file(System.getenv('RADIO_STORE'))
+                storePassword System.getenv('RADIO_STORE_PASSWORD')
+                keyAlias System.getenv('RADIO_ALIAS')
+                keyPassword System.getenv('RADIO_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.preview' }
+        release { if(System.getenv('RADIO_STORE')) signingConfig signingConfigs.release }
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
