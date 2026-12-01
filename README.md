@@ -1,2 +1,22 @@
 # story-radio
 A free AA reading tool for people that I don't want to pay for AI reading tools mostly for fanfic people
+
+## Download Story Radio
+
+[Download installers from GitHub Releases](https://github.com/blackdemon-cyber/story-radio/releases/latest).
+
+| Device | File |
+| --- | --- |
+| Windows x64 | Story-Radio-Windows-x64.exe |
+| Debian or Ubuntu x64 | Story-Radio-Linux-x64.deb |
+| MacBook with Apple Silicon | Story-Radio-macOS-arm64.dmg |
+| Intel MacBook | Story-Radio-macOS-x64.dmg |
+| Android | Story-Radio-Android.apk when release signing is configured, or Story-Radio-Android-preview.apk for testing |
+
+On desktop, start Story Radio and keep the launcher open while using the reader. On Android, open the app and use the reader directly. Paste text into a chapter, choose a narrator and press **Read aloud**. After the chapter audio is prepared it plays continuously, with punctuation and paragraph pauses. You can use the timeline, pause, or skip 15 seconds in either direction.
+
+Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
+
+## Source and contributions
+
+The standalone reader is in [reader](reader), and the native launcher code is in [launcher](launcher). To build, test or contribute a change, see [BUILD.md](BUILD.md). Fork the repository and submit a pull request. The original single-file reader remains available in the repository.
