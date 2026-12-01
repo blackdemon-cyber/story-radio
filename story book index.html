@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>story-radio</title>
+<style>
+:root{--bg:#e8edf0;--panel:#fff;--ink:#17222c;--mute:#5b6b78;--line:#c5d0d8;--accent:#2b6e8c;--accent-ink:#fff;--needle:#c2410c}
+@media (prefers-color-scheme:dark){:root{--bg:#141c23;--panel:#1c2630;--ink:#e6edf2;--mute:#97a8b5;--line:#33434f;--accent:#6fb4d1;--accent-ink:#0f1a22;--needle:#fb923c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+h1{margin:0;font:700 1.9rem/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.01em}
+.tag{margin:6px 0 0;color:var(--mute)}
+.dial{position:relative;height:36px;margin:22px 0 10px;border-bottom:2px solid var(--ink);background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 12px) bottom/100% 14px no-repeat}
+.needle{position:absolute;bottom:-2px;left:0;width:3px;height:34px;background:var(--needle);transition:left .4s linear}
+#now{min-height:4.2em;margin:0 0 14px;padding:8px 0 8px 14px;border-left:3px solid var(--accent);font:1.15rem/1.5 Georgia,"Times New Roman",serif}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+button.main{background:var(--accent);color:var(--accent-ink)}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--needle);outline-offset:2px}
+textarea{width:100%;min-height:200px;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:1rem/1.6 Georgia,"Times New Roman",serif;resize:vertical}
+.set{display:grid;gap:12px;margin-top:14px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+label{display:grid;gap:4px;font-size:.92rem;color:var(--mute)}
+select,input[type=file]{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+label.check{display:flex;gap:8px;align-items:center}
+output{color:var(--ink);font-weight:600}
+.warn{color:var(--needle);font-weight:600}
+@media (prefers-reduced-motion:reduce){.needle{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>story-radio</h1>
+<p class="tag">Paste a story and hear it read aloud, with real pauses at the full stops.</p>
+
+<div class="dial" aria-hidden="true"><div class="needle" id="needle"></div></div>
+<p id="now" aria-live="polite">Paste a story below, then press Play.</p>
+
+<div class="row">
+  <button class="main" id="play">Play</button>
+  <button id="pause">Pause</button>
+  <button id="stop">Stop</button>
+</div>
+
+<textarea id="text" aria-label="Story text" placeholder="Paste your story here. Put a blank line between paragraphs and *** between scenes."></textarea>
+
+<div class="set">
+  <label>Load a .txt file<input type="file" id="file" accept=".txt,text/plain"></label>
+  <label>Voice<select id="voice"></select></label>
+  <label>Reading speed <output id="rateOut">1.0×</output>
+    <input type="range" id="rate" min="0.6" max="1.6" step="0.05" value="1"></label>
+  <label>Pause length <output id="gapOut">1.0×</output>
+    <input type="range" id="gap" min="0.4" max="2.5" step="0.1" value="1"></label>
+  <label class="check"><input type="checkbox" id="commas"> Also pause at commas, colons and semicolons</label>
+</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+
+// Pause lengths in milliseconds. Edit these to taste.
+const PAUSE = { '.': 700, '!': 500, '?': 550, '…': 900, ',': 250, ';': 400, ':': 400 };
+const PARAGRAPH_PAUSE = 1100;
+const SCENE_BREAK_PAUSE = 1500;
+const ABBR = /\b(Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|Mt|Capt|Gen|Lt|Col|Sgt)\./g;
+
+let voices = [], run = 0, paused = false;
+
+if (!synth) {
+  $('now').textContent = 'This browser has no built-in speech. Try Chrome, Edge or Safari.';
+  $('now').className = 'warn';
+}
+
+function loadVoices() {
+  voices = synth ? synth.getVoices() : [];
+  const sel = $('voice'), keep = sel.value;
+  sel.innerHTML = '';
+  voices.forEach((v, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = v.name + ' (' + v.lang + ')';
+    sel.appendChild(o);
+  });
+  if (keep) { sel.value = keep; return; }
+  const lang = (navigator.language || 'en').slice(0, 2);
+  const pick = voices.findIndex(v => v.lang.startsWith(lang));
+  if (pick >= 0) sel.value = pick;
+}
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+
+// Split one paragraph into sentences, each with the pause that follows it.
+function sentences(text, commas) {
+  const safe = text.replace(ABBR, m => m.slice(0, -1) + '\u0001')
+                   .replace(/(\d)\.(\d)/g, '$1\u0001$2');
+  const re = /[^.!?…]+(?:\.{2,}|…|[.!?]+)["'”’)\]]*|[^.!?…]+$/g;
+  const out = [];
+  (safe.match(re) || []).forEach(raw => {
+    const s = raw.replace(/\u0001/g, '.').trim();
+    if (!s) return;
+    const core = s.replace(/["'”’)\]]+$/, '');
+    const key = /(\.{2,}|…)$/.test(core) ? '…' : core.slice(-1);
+    const endPause = PAUSE[key] ?? 400;
+    if (commas) {
+      const parts = s.match(/[^,;:]+[,;:]?\s*/g) || [s];
+      parts.forEach((p, i) => {
+        p = p.trim(); if (!p) return;
+        out.push({ text: p, pause: i === parts.length - 1 ? endPause : (PAUSE[p.slice(-1)] || 0) });
+      });
+    } else {
+      out.push({ text: s, pause: endPause });
+    }
+  });
+  return out;
+}
+
+// Turn the whole story into [{text, pause}] segments.
+function segment(raw, commas) {
+  const out = [];
+  let buf = [];
+  const flush = () => { if (buf.length) { out.push(...sentences(buf.join(' '), commas)); buf = []; } };
+  const longer = ms => { if (out.length) out[out.length - 1].pause = Math.max(out[out.length - 1].pause, ms); };
+  for (const line of raw.replace(/\r/g, '').split('\n')) {
+    const t = line.trim();
+    if (!t) { flush(); longer(PARAGRAPH_PAUSE); }
+    else if (/^([*\-_=~#•]\s*){3,}$/.test(t)) { flush(); out.push({ text: '', pause: SCENE_BREAK_PAUSE }); }
+    else buf.push(t);
+  }
+  flush();
+  // A dialogue tag ("she said.") shouldn't get a full pause before it.
+  for (let i = 0; i < out.length - 1; i++) {
+    if (out[i].text && /^[a-z]/.test(out[i + 1].text)) out[i].pause *= 0.35;
+  }
+  return out;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function speak(text) {
+  return new Promise(res => {
+    const u = new SpeechSynthesisUtterance(text);
+    const v = voices[$('voice').value];
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = +$('rate').value;
+    u.onend = u.onerror = res;
+    synth.speak(u);
+  });
+}
+
+async function play() {
+  const text = $('text').value.trim();
+  if (!text) { $('now').textContent = 'Paste a story first.'; return; }
+  synth.cancel();
+  const id = ++run;
+  paused = false; $('pause').textContent = 'Pause';
+  const segs = segment(text, $('commas').checked);
+  for (let i = 0; i < segs.length; i++) {
+    if (id !== run) return;
+    const s = segs[i];
+    $('now').textContent = s.text || '· · ·';
+    $('needle').style.left = (i / segs.length * 100) + '%';
+    if (s.text) await speak(s.text);
+    if (id !== run) return;
+    let wait = s.pause * +$('gap').value * (0.9 + Math.random() * 0.25);
+    while (wait > 0) {
+      await sleep(50);
+      if (id !== run) return;
+      if (!paused) wait -= 50;
+    }
+  }
+  if (id === run) { stop(); $('now').textContent = 'The end.'; }
+}
+
+function stop() {
+  run++; paused = false;
+  synth.cancel();
+  $('pause').textContent = 'Pause';
+  $('needle').style.left = '0';
+  $('now').textContent = 'Stopped. Press Play to start again.';
+}
+
+function togglePause() {
+  paused = !paused;
+  paused ? synth.pause() : synth.resume();
+  $('pause').textContent = paused ? 'Resume' : 'Pause';
+}
+
+$('play').onclick = play;
+$('stop').onclick = stop;
+$('pause').onclick = togglePause;
+$('rate').oninput = () => $('rateOut').textContent = (+$('rate').value).toFixed(1) + '×';
+$('gap').oninput = () => $('gapOut').textContent = (+$('gap').value).toFixed(1) + '×';
+$('file').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => $('text').value = t); };
+</script>
+</body>
+</html>
