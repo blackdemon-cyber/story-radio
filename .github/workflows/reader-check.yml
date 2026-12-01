@@ -1,0 +1,19 @@
+name: Test chapter playback
+on:
+  workflow_dispatch:
+  push:
+    paths: ['reader/**', 'scripts/prepare.py', 'scripts/smoke.cjs', '.github/workflows/reader-check.yml']
+permissions: {contents: read}
+jobs:
+  playback:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/prepare.py
+      - run: npm install --no-save --ignore-scripts playwright-core@1.55.0
+      - run: |
+          python -m http.server 8000 --bind 127.0.0.1 --directory reader > /tmp/radio-test.log 2>&1 &
+          trap 'kill $!' EXIT
+          for attempt in {1..15}; do curl -sf http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
+          node scripts/smoke.cjs
