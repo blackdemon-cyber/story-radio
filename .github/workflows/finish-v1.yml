@@ -1,0 +1,41 @@
+name: Finish v1.0.0 release
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/finish-v1.yml']
+permissions: {contents: read, actions: read}
+env:
+  BUILD_COMMIT: 7da74f85a4808d46ff52ddaf31eef89a607af700
+  BUILD_RUN: '46753325946'
+jobs:
+  apple-silicon:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: '${{ env.BUILD_COMMIT }}'}
+      - uses: actions/download-artifact@v4
+        with: {github-token: '${{ github.token }}', run-id: '${{ env.BUILD_RUN }}', name: bundled-reader}
+      - run: tar xzf reader.tar.gz
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21', architecture: aarch64}
+      - run: test "$(uname -m)" = arm64 && python3 scripts/desktop.py
+      - uses: actions/upload-artifact@v4
+        with: {name: apple-silicon, path: out/Story-Radio-macOS-arm64.dmg, compression-level: 0}
+  publish:
+    needs: apple-silicon
+    runs-on: ubuntu-latest
+    permissions: {contents: write, actions: read}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apple-silicon, path: packages}
+      - name: Collect original build outputs and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for artifact in installer-android installer-windows-2022 installer-ubuntu-22.04 installer-macos-15-intel; do
+            gh run download "$BUILD_RUN" --repo "$REPO" --name "$artifact" --dir packages
+          done
+          if ! gh release view v1.0.0 --repo "$REPO" >/dev/null 2>&1; then
+            gh release create v1.0.0 packages/* --repo "$REPO" --target "$BUILD_COMMIT" --title 'Story Radio 1.0.0' --notes 'Download the matching platform installer. The Android preview APK is a test build with a separate app identity. See BUILD.md for signing and updates.'
+          fi
