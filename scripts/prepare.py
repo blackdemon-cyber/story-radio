@@ -32,14 +32,11 @@ for name in ('config.json','tokenizer.json','tokenizer_config.json','onnx/model_
         shutil.copyfileobj(reply,out)
 assert (ROOT/'model/onnx/model_quantized.onnx').stat().st_size==92361116
 
-# Include notices from the exact web runtime dependency referenced by Transformers.js.
-ort_version='1.22.0-dev.20250409-89f8206ba4'
-with archive(f'https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-{ort_version}.tgz') as src:
-    notices=[member for member in src.getmembers() if member.isfile() and
-             member.name.lower().split('/')[-1] in ('license','license.txt','thirdpartynotices.txt')]
-    if not notices:
-        raise RuntimeError('The ONNX Runtime package is missing its licence files.')
-    dest=ROOT/'legal'
-    dest.mkdir(exist_ok=True)
-    for member in notices:
-        (dest/('onnx-'+member.name.replace('/','-'))).write_bytes(src.extractfile(member).read())
+# The npm distribution omits standalone notices. Fetch them from the runtime
+# revision named in Transformers.js 3.5.1's onnxruntime-web dependency.
+legal=ROOT/'legal'
+legal.mkdir(exist_ok=True)
+for filename in ('LICENSE','ThirdPartyNotices.txt'):
+    urllib.request.urlretrieve(
+        'https://raw.githubusercontent.com/microsoft/onnxruntime/89f8206ba4/'+filename,
+        legal/('ONNX-'+filename+'.txt' if filename=='LICENSE' else 'ONNX-'+filename))
