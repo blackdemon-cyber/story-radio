@@ -32,6 +32,12 @@ Install the desktop package, open Story Radio, and leave its launcher running. I
 
 Open **How to use Story Radio** in the reader for a step-by-step guide. In **Edit**, add a character and choose their voice. Highlight a line in the chapter and tap the character’s name below the text. Existing `Maya:` dialogue labels also work. In **Listen**, tap **Play** to prepare the recording. Playback starts automatically. A matching recording saved on the device shows **Ready to play**. Use **Save place and pause** to stop. Reopen in the same browser profile and tap **Continue listening**’s resume button to return to the saved time.
 
+### Accessibility and update notes
+
+Open **Accessibility** near the top of the reader to adjust button size, text size, line spacing, contrast and screen reader announcements. In **Listen**, choose **Show chapter text** to read along. **Scroll with playback** moves the text approximately with your progress. In **Edit**, add a cast member, open **Assign by sentence**, pick the sentence and character, then preview or assign the voice. **Restore position** undoes an accidental **Start over** within the current chapter.
+
+These preferences are saved on this device. Open **What’s new** to review the current release. Turn off **Open What’s new after each update** to keep future notices collapsed. Contributors preparing a release should update `VERSION` and `reader/release.json` together. The reader and GitHub release use the same list of changes.
+
 ### The 1.2 bookshelf
 
 Choose **New book** to start another story. Pick a saved title in **Bookshelf** to return to its last chapter, listening time, narrator, character cast, cover and speed. Books from 1.1 migrate locally in the same installation and browser profile. The app loads bookshelf titles and the selected chapter on demand. Chapter edits write just that chapter's text.
