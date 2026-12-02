@@ -80,7 +80,7 @@ function sampleVoice(){
     const pcm=Int16Array.from(e.data.samples,x=>Math.round(32767*Math.max(-1,Math.min(1,x))));
     task.terminate();previewWorker=null;
     previewUrl=URL.createObjectURL(wave([new Blob([pcm])],e.data.hz));
-    const clip=new Audio(previewUrl);previewAudio=clip;
+    const clip=new Audio(previewUrl);clip.volume=audio.muted?0:audio.volume;previewAudio=clip;
     clip.onended=()=>{stopPreview();$('sentenceStatus').textContent='Preview finished.';};
     try{await clip.play();if(previewAudio===clip)$('sentenceStatus').textContent='Previewing '+person.name+'.';}
     catch{if(previewAudio===clip)failed();}

@@ -1,9 +1,6 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "changes": [
-    "On Windows, Mac and Linux, Story Radio now opens directly in its own desktop window. Your reader, editor, accessibility settings and six offline voices are available there.",
-    "On desktop, open the Story Radio menu for updates or to revisit your previous browser bookshelf. Under Move my bookshelf, export your books from the old browser and import them in the app window.",
-    "Bookshelf transfers include chapter text, covers, character voices and listening positions. You can also bring across your accessibility preferences.",
-    "On every platform, the reader now includes third-party software credits. Android continues to use the installed app and its existing local bookshelf."
+    "Listen now has a visible Volume slider from 0% to 100%. It adjusts narration and character previews and remembers your level on this device. Use the arrow keys for fine adjustments."
   ]
 }

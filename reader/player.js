@@ -382,6 +382,24 @@ function castUnits(text,narrator,cast,ranges=[]){
   flush();return output;
 }
 document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=true);
+function initVolume(){
+  const slider=$('volume');
+  const stored=localRead('volume',100);
+  const initial=Number.isInteger(stored)&&stored>=0&&stored<=100?stored:100;
+  function reflect(){
+    const level=audio.muted?0:Math.round(audio.volume*100);
+    slider.value=String(level);
+    slider.setAttribute('aria-valuetext',level+'%');
+    $('volumePercent').textContent=level+'%';
+    if(previewAudio)previewAudio.volume=level/100;
+    localWrite('volume',level);
+  }
+  audio.volume=initial/100;
+  audio.addEventListener('volumechange',reflect);
+  slider.oninput=()=>{audio.volume=Number(slider.value)/100;audio.muted=false;reflect();};
+  reflect();
+}
+initVolume();
 initAccessibility();
 init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));

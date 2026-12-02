@@ -12,7 +12,7 @@ body{font-size:1.0625rem;overflow-wrap:anywhere}body.large-type{font-size:1.375r
 #prefs input[type=checkbox]{width:1.35em;height:1.35em;min-height:0;vertical-align:middle;margin-right:.5em}#prefs label{padding:.3em 0}#readingText{white-space:pre-wrap;max-height:40vh;overflow:auto;padding:.6em;border:1px solid currentColor;border-radius:7px}.spaced #readingText,.spaced #text{line-height:1.9}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}:focus-visible{outline:3px solid #206b98;outline-offset:2px}
 @media(max-width:23rem){.transport{grid-template-columns:1fr 1fr}.transport #play{grid-row:1;grid-column:1/-1}.dock{position:static}}
-</style><script defer src="accessibility.js"></script><script defer src="player.js"></script><script defer src="transfer.js"></script></head><body><h1>Story Radio</h1><main>
+.volume-control{max-width:25rem}.volume-control input{display:block;width:100%;min-height:44px;padding:0;accent-color:#315d47}.volume-control span{font-variant-numeric:tabular-nums}</style><script defer src="accessibility.js"></script><script defer src="player.js"></script><script defer src="transfer.js"></script></head><body><h1>Story Radio</h1><main>
 <details id="news" hidden><summary>What’s new <span id="newsVersion"></span></summary><ul id="changes"></ul><button id="dismissNews">Dismiss update notice</button></details>
 <details id="prefs"><summary>Accessibility</summary>
 <label><input type="checkbox" id="roomy">Larger playback buttons</label>
@@ -27,7 +27,7 @@ body{font-size:1.0625rem;overflow-wrap:anywhere}body.large-type{font-size:1.375r
 <section class="hero" aria-labelledby="continue-title"><div id="cover" aria-hidden="true"></div><div><h2 id="continue-title">Continue listening</h2><p id="lastBook"></p><button id="resume">Open editor</button></div></section>
 <label for="books">Bookshelf</label><div class="shelf"><select id="books"></select><button id="newBook">New book</button></div>
 <nav class="views" aria-label="Reader view"><button id="listenTab" aria-pressed="true" aria-controls="listen">Listen</button><button id="editTab" aria-pressed="false" aria-controls="edit">Edit</button></nav>
-<section id="listen"><div><label for="speed">Reading speed</label><select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
+<section id="listen"><div><div class="volume-control"><label for="volume">Volume <span id="volumePercent" aria-hidden="true">100%</span></label><input id="volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%"></div><label for="speed">Reading speed</label><select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
 <p id="status">Ready to listen</p><p id="hint"></p><p id="place">Beginning of chapter</p>
 <button id="readAlong" aria-pressed="false" aria-controls="readingPane">Show chapter text</button><div id="readingPane" hidden><label><input type="checkbox" id="follow" style="width:auto;min-height:0"> Scroll with playback</label><div tabindex="0" role="region" aria-label="Chapter text" id="readingText"></div></div>
 <button id="bookmark">Save place and pause</button><button id="restart">Start over</button><button id="undo" hidden></button></div>
