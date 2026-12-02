@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
   try{
-    const page=await browser.newPage();
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     page.on('pageerror',e=>console.error(e.message));
     const external=[];
     await page.route('**/*',route=>{
@@ -28,6 +28,8 @@ const assert=require('node:assert/strict');
     });
     await page.goto('http://127.0.0.1:8000');
     await page.locator('#chapters option').first().waitFor({state:'attached'});
+    assert.equal(await page.locator('#edit').isHidden(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const report=page.getByRole('link',{name:'Report a problem'});
     assert.equal(await report.getAttribute('href'),'https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml');
     assert.equal(await report.getAttribute('target'),'_blank');
@@ -48,7 +50,7 @@ const assert=require('node:assert/strict');
     const assigned=await page.evaluate(()=>spokenGroups().map(group=>[group[0],group[2]]));
     assert.deepEqual(assigned.map(g=>g[1]),['af_bella','bf_emma','af_bella']);
     assert.ok(!assigned[1][0].includes('Maya:'));
-    await page.getByText('Saved on this device',{exact:true}).waitFor();
+    await page.getByText('Saved on this device',{exact:true}).waitFor({state:'attached'});
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('#text').value.includes('Come in'));
     assert.equal(await page.evaluate(()=>spokenGroups()[1][2]),'bf_emma');
@@ -67,7 +69,7 @@ const assert=require('node:assert/strict');
     await page.locator('#voice').selectOption('am_puck');
     await page.locator('#listenTab').click();
     await page.locator('#speed').selectOption('0.75');
-    await page.getByText('Saved on this device',{exact:true}).waitFor();
+    await page.getByText('Saved on this device',{exact:true}).waitFor({state:'attached'});
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('#text').value==='A different story.');
     assert.equal(await page.locator('#voice').inputValue(),'am_puck');
