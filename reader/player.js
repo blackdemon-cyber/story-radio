@@ -21,7 +21,7 @@ function reportWrite(tx){
 function saveText(){
   if(!db)return;
   const tx=db.transaction('texts','readwrite');
-  tx.objectStore('texts').put(chapter.text,chapter.id);
+  tx.objectStore('texts').put({text:chapter.text,ranges:chapter.ranges||[]},chapter.id);
   reportWrite(tx);
 }
 function metadata(b){
@@ -40,15 +40,53 @@ function save(target=book){
 function stop(){
   checkpoint();
   playingChapter=null;
-  sequence++;generating=false;
+  sequence++;probe++;generating=false;$('hint').textContent='';
   if(worker){worker.terminate();worker=null;}
   audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();
   if(url) URL.revokeObjectURL(url);url=null;readyKey='';status('Ready to listen');$('play').textContent='Read aloud';
 }
-function cover(){
-  $('cover').textContent=book.title;$('cover').style.backgroundColor=book.colour;
-  $('cover').style.backgroundImage=book.image?'url('+book.image+')':'';$('cover').style.backgroundSize='cover';
+function chapterContent(stored){
+  return typeof stored==='string'?{text:stored,ranges:[]}:(stored||{text:'',ranges:[]});
 }
+let lastPlayed=null, probe=0;
+function lastStory(){
+  if(!lastPlayed || (book.id===lastPlayed.book && chapter.id===lastPlayed.chapter))
+    return {book:book.id,chapter:chapter.id,title:book.title,heading:chapter.title,colour:book.colour,image:book.image,empty:!chapter.text.trim()};
+  return lastPlayed;
+}
+function cover(){
+  if(lastPlayed?.book===book.id){
+    Object.assign(lastPlayed,{title:book.title,colour:book.colour,image:book.image});
+    if(lastPlayed.chapter===chapter.id){lastPlayed.heading=chapter.title;lastPlayed.empty=!chapter.text.trim();}
+  }
+  const story=lastStory();
+  $('lastBook').textContent=story.title+' · '+story.heading;
+  $('resume').textContent=story.empty?'Write your first lines':'Resume '+story.heading+' at '+clock(savedSeconds(story.chapter));
+  $('cover').textContent=story.title;
+  $('cover').style.backgroundColor=story.colour;
+  $('cover').style.backgroundImage=story.image?'url('+story.image+')':'';
+  $('cover').style.backgroundSize='cover';
+}
+function rememberPlaying(){
+  lastPlayed={book:book.id,chapter:chapter.id,title:book.title,heading:chapter.title,colour:book.colour,image:book.image};
+  localWrite('lastPlayed',{book:book.id,chapter:chapter.id});
+  cover();
+}
+function view(edit){
+  $('edit').hidden=!edit;$('listen').hidden=edit;
+  $('editTab').setAttribute('aria-pressed',String(edit));$('listenTab').setAttribute('aria-pressed',String(!edit));
+  if(!edit)void checkReady();
+}
+$('editTab').onclick=()=>view(true);
+$('listenTab').onclick=()=>view(false);
+$('resume').onclick=async()=>{
+  const story=lastStory();
+  if(story.empty){view(true);$('text').focus();return;}
+  if(book.id!==story.book||chapter.id!==story.chapter)await selectBook(story.book,story.chapter);
+  if(book.id!==story.book||chapter.id!==story.chapter)return;
+  view(false);
+  if(!generating && audio.paused)await read();
+};
 function show(){
   stop();$('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
@@ -58,7 +96,7 @@ function show(){
   $('speed').value=book.speed||'1';
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
-  drawCast(); showResume();
+  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;drawCast(); showResume();if(!$('listen').hidden)void checkReady();
 }
 async function selectBook(id,preferred){
   const token=++switching;
@@ -68,7 +106,7 @@ async function selectBook(id,preferred){
   const choice=next.chapters.find(c=>c.id===(preferred||localRead('chapter-'+id,'')))||next.chapters[0];
   const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
   if(token!==switching)return;
-  book=next; chapter={...choice,text:text||''}; show();
+  book=next; chapter={...choice,...chapterContent(text)}; show();
 }
 async function selectChapter(id){
   const token=++switching;
@@ -76,7 +114,7 @@ async function selectChapter(id){
   const choice=book.chapters.find(c=>c.id===id);
   const text=await result(db.transaction('texts').objectStore('texts').get(id));
   if(token!==switching)return false;
-  chapter={...choice,text:text||''};show();return true;
+  chapter={...choice,...chapterContent(text)};show();return true;
 }
 function startBook(){
   ++switching;
@@ -106,17 +144,30 @@ async function init(){
   if(window.caches) void caches.delete('radio-local-recordings-v1').catch(()=>{});
   books=await result(db.transaction('shelf').objectStore('shelf').getAll());
   if(!books.length){startBook();return;}
+  const played=localRead('lastPlayed',{});
+  if(played.book){
+    const b=await result(db.transaction('books').objectStore('books').get(played.book));
+    const c=b?.chapters.find(c=>c.id===played.chapter);
+    if(c)lastPlayed={...played,title:b.title,heading:c.title,image:b.image,colour:b.colour};
+  }
   const last=localRead('selection',{});
   const first=books.find(b=>b.id===last.book)||books[0];
   await selectBook(first.id,first.id===last.book?last.chapter:null);
 }
-$('newBook').onclick=startBook;
+$('newBook').onclick=()=>{startBook();view(true);$('title').focus();};
+$('editChapters').onchange=()=>selectChapter($('editChapters').value);
 $('books').onchange=()=>selectBook($('books').value);
 $('chapters').onchange=()=>selectChapter($('chapters').value);
 $('add').onclick=()=>{++switching;chapter=chapterEntry(book.chapters.length+1);book.chapters.push({id:chapter.id,title:chapter.title});save();show();};
 $('title').oninput=()=>{book.title=$('title').value;$('books').selectedOptions[0].text=book.title;cover();save();};
-$('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;save();};
-$('text').oninput=()=>{stop();chapter.text=$('text').value;localWrite('time-'+chapter.id,0);showResume();saveText();};
+$('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;$('editChapters').selectedOptions[0].text=chapter.title;cover();save();};
+$('text').oninput=()=>{stop();const old=chapter.text,next=$('text').value;
+  let start=0,tail=0;
+  while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
+  while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
+  const shift=next.length-old.length;
+  chapter.ranges=(chapter.ranges||[]).flatMap(r=>r.end<=start?[r]:r.start>=old.length-tail?[{...r,start:r.start+shift,end:r.end+shift}]:[]);
+  chapter.text=next;localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -145,6 +196,26 @@ function wave(parts,hz){
   const tag=(i,s)=>[...s].forEach((c,k)=>v.setUint8(i+k,c.charCodeAt(0)));
   tag(0,'RIFF');v.setUint32(4,36+bytes,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,hz,true);v.setUint32(28,hz*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,bytes,true);return new Blob([buf,...parts],{type:'audio/wav'});
 }
+function spokenGroups(){
+  return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges);
+}
+async function recordingHash(groups){
+    const signature=JSON.stringify(groups);
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function checkReady(){
+  if(!chapter||generating||url||!chapter.text.trim())return;
+  const token=++probe;
+  try{
+    const store=db.transaction('recordings').objectStore('recordings');
+    let cached=await result(store.get('hash'));
+    if(token!==probe)return;
+    if(!cached)cached=(await result(db.transaction('recordings').objectStore('recordings').get('recent')))?.hash;
+    if(!cached||token!==probe)return;
+    const hash=await recordingHash(spokenGroups());
+    if(token===probe && cached===hash)status('Ready to play');
+  }catch{}
+}
 async function read(){
   if(!chapter?.text.trim()){status('Paste or write a chapter first.');return;}
   const key=chapter.id+'|'+$('voice').value;
@@ -153,12 +224,11 @@ async function read(){
     if(!audio.paused){audio.pause();return;}
     try{await audio.play();}catch{status('Tap Play on the audio controls.');}return;
   }
-  const ticket=++sequence, groups=castUnits(chapter.text,$('voice').value,book.cast||[]), parts=[];
+  ++probe;const ticket=++sequence, groups=spokenGroups(), parts=[];
   if(!groups.length){status('Add a spoken line to this chapter.');return;}
   generating=true;$('play').textContent='Cancel preparation';
   try{
-    const signature=JSON.stringify(groups);
-    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
+    const hash=await recordingHash(groups);
     // A single replaceable recording bounds persistent audio storage across tabs.
     let recording;
     try{
@@ -169,7 +239,7 @@ async function read(){
     if(!recording){
     worker ||= new Worker('voice-worker.js',{type:'module'});let hz=0;
     for(let i=0;i<groups.length;i++){
-      status('Preparing chapter · '+Math.floor(i*100/groups.length)+'%');
+      status('Preparing '+chapter.title+' · '+Math.floor(i*100/groups.length)+'%');$('hint').textContent='Playback starts automatically';
       const data=await new Promise((ok,no)=>{
         worker.onmessage=e=>e.data.error?no(Error(e.data.error)):ok(e.data);
         worker.onerror=e=>no(Error(e.message||'Voice engine failed'));
@@ -185,26 +255,27 @@ async function read(){
     parts.length=0;
     if(recording.size<=16*1024*1024){
       const tx=db.transaction('recordings','readwrite');
-      tx.objectStore('recordings').put({hash,audio:recording},'recent');
+      tx.objectStore('recordings').put({hash,audio:recording},'recent');tx.objectStore('recordings').put(hash,'hash');
       tx.onerror=event=>event.preventDefault();
     }
     }
+    $('hint').textContent='';status('Ready to play');
     const resumeTime=savedSeconds(chapter.id);
     url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);generating=false;$('play').textContent='Play';
     await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
     if(ticket!==sequence)return;
     audio.currentTime=Math.min(resumeTime,Math.max(0,audio.duration-.1));playingChapter=chapter.id;
     audio.onended=async()=>{
-      localWrite('time-'+playingChapter,0);playingChapter=null;status('Chapter finished');
+      localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
       const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
-      if(next && (await result(db.transaction('texts').objectStore('texts').get(next.id)))?.trim() && ticket===sequence){
+      if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
         if(await selectChapter(next.id))read();
       }
     };
     try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
   }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
 }
-audio.onplay=()=>{$('play').textContent='Pause';status('Reading chapter');};audio.onpause=()=>{if(url){checkpoint();$('play').textContent='Resume';}};
+audio.onplay=()=>{if(playingChapter)rememberPlaying();$('play').textContent='Pause';status('Reading chapter');};audio.onpause=()=>{if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
 $('play').onclick=read;$('voice').onchange=()=>{stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
 $('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);book.speed=$('speed').value;save();};
 $('back').onclick=()=>{if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};
@@ -220,7 +291,7 @@ function savedSeconds(id){return Math.max(0,Number(localRead('time-'+id,0))||0);
 function clock(seconds){return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');}
 function showResume(){
   const time=savedSeconds(chapter.id);
-  $('play').textContent=time>0?'Resume from '+clock(time):'Read aloud';
+  $('play').textContent=time>0?'Resume from '+clock(time):'Play';
   $('place').textContent=time>0?'Saved position · '+clock(time):'Beginning of chapter';
 }
 function checkpoint(){
@@ -228,15 +299,34 @@ function checkpoint(){
   const time=audio.currentTime;
   if(!localWrite('time-'+playingChapter,time))return false;
   $('place').textContent='Saved position · '+clock(time);
-  lastCheckpoint=Date.now();return true;
+  cover();lastCheckpoint=Date.now();return true;
 }
 audio.addEventListener('timeupdate',()=>{if(Date.now()-lastCheckpoint>=1000)checkpoint();});
 audio.addEventListener('seeked',checkpoint);
 window.addEventListener('pagehide',checkpoint);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
 $('bookmark').onclick=()=>{if(playingChapter){checkpoint();audio.pause();}else showResume();};
-$('restart').onclick=()=>{if(!chapter)return;if(url)audio.currentTime=0;localWrite('time-'+chapter.id,0);if(!url)showResume();else $('place').textContent='Beginning of chapter';};
+$('restart').onclick=()=>{if(!chapter)return;if(url)audio.currentTime=0;localWrite('time-'+chapter.id,0);cover();if(!url)showResume();else $('place').textContent='Beginning of chapter';};
 function drawCast(){
+  const assign=$('assignments');assign.replaceChildren();
+  if(book.cast?.length){
+    const label=document.createElement('p');label.textContent='Highlight dialogue, then choose its speaker.';assign.append(label);
+    for(const person of book.cast){
+      const button=document.createElement('button');button.textContent=person.name;
+      button.onclick=()=>{
+        const {selectionStart:start,selectionEnd:end}=$('text');
+        if(start===end){label.textContent='Select some chapter text first.';return;}
+        stop();
+        const ranges=(chapter.ranges||[]).flatMap(r=>{
+          if(r.end<=start||r.start>=end)return [r];
+          return [r.start<start?{...r,end:start}:null,r.end>end?{...r,start:end}:null].filter(Boolean);
+        });
+        ranges.push({start,end,name:person.name});chapter.ranges=ranges.sort((a,b)=>a.start-b.start);
+        localWrite('time-'+chapter.id,0);saveText();showResume();cover();label.textContent='Assigned to '+person.name+'.';
+      };
+      assign.append(button);
+    }
+  }
   const list=$('cast');list.replaceChildren();
   for(const person of book.cast||[]){
     const row=document.createElement('div'), name=document.createElement('strong'), select=document.createElement('select'), remove=document.createElement('button');
@@ -257,7 +347,18 @@ $('add-character').onclick=()=>{
   input.value='';save();drawCast();showResume();
 };
 $('character').oninput=e=>e.target.setCustomValidity('');
-function castUnits(text,narrator,cast){
+function castUnits(text,narrator,cast,ranges=[]){
+  if(ranges.length){
+    const groups=[];let offset=0;
+    for(const r of ranges){
+      const speaker=cast.find(p=>p.name===r.name);
+      if(!speaker)continue;
+      groups.push(...castUnits(text.slice(offset,r.start),narrator,cast));
+      for(const [line,pause] of units(text.slice(r.start,r.end)))groups.push([line,pause,speaker.voice]);
+      offset=r.end;
+    }
+    return groups.concat(castUnits(text.slice(offset),narrator,cast));
+  }
   const voices=new Map(cast.map(p=>[p.name.toLowerCase(),p.voice]));
   const output=[];let paragraph=[], current=narrator;
   function flush(){for(const [line,pause] of units(paragraph.join('\n')))output.push([line,pause,current]);paragraph=[];}
