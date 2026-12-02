@@ -20,3 +20,5 @@ Choose **Check for updates** inside the launcher to download and open a newer ma
 ## Source and contributions
 
 The standalone reader is in [reader](reader), and the native launcher code is in [launcher](launcher). To build, test or contribute a change, see [BUILD.md](BUILD.md). Fork the repository and submit a pull request. The original single-file reader remains available in the repository.
+
+The [hosted reader source](hosted) includes the bookshelf, six AI voices, voice previews, and continuous chapter playback from the deployed web edition. Its asset preparation script restores the larger third-party files and verifies their checksums.
