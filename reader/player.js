@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id), audio=$('audio');
 const names={af_heart:'Heart · American woman',am_michael:'Michael · American man',bf_emma:'Emma · British woman',bm_george:'George · British man',af_bella:'Bella · American woman',am_puck:'Puck · American man'};
 for(const [id,label] of Object.entries(names)) $('voice').add(new Option(label,id));
 let db,books=[],book,chapter,worker,url,sequence=0,readyKey='',generating=false;
-const status=msg=>$('status').textContent=msg;
+function status(msg,spoken=msg){$('status').textContent=msg;announcePlayback(spoken);}
 const chapterEntry=i=>({id:crypto.randomUUID(),title:'Chapter '+i,text:''});
 function newBook(){return {id:crypto.randomUUID(),title:'Untitled book',colour:'#315d47',image:'',chapters:[chapterEntry(1)]};}
 function result(request){
@@ -38,6 +38,7 @@ function save(target=book){
   reportWrite(tx);
 }
 function stop(){
+  stopPreview();
   checkpoint();
   playingChapter=null;
   sequence++;probe++;generating=false;$('hint').textContent='';
@@ -62,6 +63,8 @@ function cover(){
   const story=lastStory();
   $('lastBook').textContent=story.title+' · '+story.heading;
   $('resume').textContent=story.empty?'Write your first lines':'Resume '+story.heading+' at '+clock(savedSeconds(story.chapter));
+  const seconds=Math.floor(savedSeconds(story.chapter));
+  $('resume').setAttribute('aria-label',story.empty?'Write your first lines':'Resume '+story.heading+' at '+clock(seconds)+', '+story.title+', '+Math.floor(seconds/60)+' minutes '+seconds%60+' seconds');
   $('cover').textContent=story.title;
   $('cover').style.backgroundColor=story.colour;
   $('cover').style.backgroundImage=story.image?'url('+story.image+')':'';
@@ -73,6 +76,8 @@ function rememberPlaying(){
   cover();
 }
 function view(edit){
+  if(!edit)stopPreview();
+  applyPrefs();
   $('edit').hidden=!edit;$('listen').hidden=edit;
   $('editTab').setAttribute('aria-pressed',String(edit));$('listenTab').setAttribute('aria-pressed',String(!edit));
   if(!edit)void checkReady();
@@ -88,6 +93,7 @@ $('resume').onclick=async()=>{
   if(!generating && audio.paused)await read();
 };
 function show(){
+  clearUndo();
   stop();$('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
   $('books').value=book.id;$('chapters').value=chapter.id;$('title').value=book.title;
@@ -96,7 +102,7 @@ function show(){
   $('speed').value=book.speed||'1';
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
-  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;drawCast(); showResume();if(!$('listen').hidden)void checkReady();
+  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;drawCast();applyPrefs();refreshSentences(); showResume();if(!$('listen').hidden)void checkReady();
 }
 async function selectBook(id,preferred){
   const token=++switching;
@@ -167,7 +173,7 @@ $('text').oninput=()=>{stop();const old=chapter.text,next=$('text').value;
   while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
   const shift=next.length-old.length;
   chapter.ranges=(chapter.ranges||[]).flatMap(r=>r.end<=start?[r]:r.start>=old.length-tail?[{...r,start:r.start+shift,end:r.end+shift}]:[]);
-  chapter.text=next;localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
+  chapter.text=next;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -217,6 +223,7 @@ async function checkReady(){
   }catch{}
 }
 async function read(){
+  stopPreview();
   if(!chapter?.text.trim()){status('Paste or write a chapter first.');return;}
   const key=chapter.id+'|'+$('voice').value;
   if(generating){stop();return;}
@@ -239,7 +246,7 @@ async function read(){
     if(!recording){
     worker ||= new Worker('voice-worker.js',{type:'module'});let hz=0;
     for(let i=0;i<groups.length;i++){
-      status('Preparing '+chapter.title+' · '+Math.floor(i*100/groups.length)+'%');$('hint').textContent='Playback starts automatically';
+      status('Preparing '+chapter.title+' · '+Math.floor(i*100/groups.length)+'%','Preparing '+chapter.title+'. Playback starts automatically.');$('hint').textContent='Playback starts automatically';
       const data=await new Promise((ok,no)=>{
         worker.onmessage=e=>e.data.error?no(Error(e.data.error)):ok(e.data);
         worker.onerror=e=>no(Error(e.message||'Voice engine failed'));
@@ -306,8 +313,18 @@ audio.addEventListener('seeked',checkpoint);
 window.addEventListener('pagehide',checkpoint);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
 $('bookmark').onclick=()=>{if(playingChapter){checkpoint();audio.pause();}else showResume();};
-$('restart').onclick=()=>{if(!chapter)return;if(url)audio.currentTime=0;localWrite('time-'+chapter.id,0);cover();if(!url)showResume();else $('place').textContent='Beginning of chapter';};
+function assignVoice(start,end,name){
+  stop();
+  const ranges=(chapter.ranges||[]).flatMap(r=>{
+    if(r.end<=start||r.start>=end)return [r];
+    return [r.start<start?{...r,end:start}:null,r.end>end?{...r,start:end}:null].filter(Boolean);
+  });
+  ranges.push({start,end,name});chapter.ranges=ranges.sort((a,b)=>a.start-b.start);
+  localWrite('time-'+chapter.id,0);saveText();showResume();cover();
+  clearUndo();
+}
 function drawCast(){
+  $('sentencePanel').hidden=!prefs.sentences || !book.cast?.length;refreshSentences();
   const assign=$('assignments');assign.replaceChildren();
   if(book.cast?.length){
     const label=document.createElement('p');label.textContent='Highlight dialogue, then choose its speaker.';assign.append(label);
@@ -316,13 +333,7 @@ function drawCast(){
       button.onclick=()=>{
         const {selectionStart:start,selectionEnd:end}=$('text');
         if(start===end){label.textContent='Select some chapter text first.';return;}
-        stop();
-        const ranges=(chapter.ranges||[]).flatMap(r=>{
-          if(r.end<=start||r.start>=end)return [r];
-          return [r.start<start?{...r,end:start}:null,r.end>end?{...r,start:end}:null].filter(Boolean);
-        });
-        ranges.push({start,end,name:person.name});chapter.ranges=ranges.sort((a,b)=>a.start-b.start);
-        localWrite('time-'+chapter.id,0);saveText();showResume();cover();label.textContent='Assigned to '+person.name+'.';
+        assignVoice(start,end,person.name);label.textContent='Assigned to '+person.name+'.';
       };
       assign.append(button);
     }
@@ -371,5 +382,6 @@ function castUnits(text,narrator,cast,ranges=[]){
   flush();return output;
 }
 document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=true);
+initAccessibility();
 init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));

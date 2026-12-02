@@ -1,0 +1,11 @@
+{
+  "version": "1.4.0",
+  "changes": [
+    "Listen has a larger Play and Pause button. Open Accessibility to change control size, text size, line spacing or contrast.",
+    "Screen readers can announce chapter preparation and playback without reading every percentage.",
+    "Turn on Show chapter text to read along. You can scroll yourself or enable automatic scrolling.",
+    "In Edit, choose Assign by sentence to pick dialogue, preview a character’s voice and assign it.",
+    "After Start over, choose Restore position to return to your previous listening time.",
+    "Accessibility choices stay on this device. You can dismiss update notices and reopen What’s new at any time."
+  ]
+}
