@@ -14,7 +14,9 @@ https://huggingface.co/hexgrad/Kokoro-82M
 
 The inference bundle includes other software. ONNX Runtime is from Microsoft.
 The phonemizer uses eSpeak NG. Consult the corresponding upstream notices
-and source licences when redistributing a modified bundle.
+and source licences when redistributing a modified bundle. The legal directory
+includes the phonemizer licence, eSpeak NG copying terms and notices shipped
+in the pinned ONNX Runtime Web package.
 https://github.com/microsoft/onnxruntime
 https://github.com/xenova/phonemizer.js
 https://github.com/espeak-ng/espeak-ng

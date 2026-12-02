@@ -6,6 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   package:
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -23,5 +24,9 @@ jobs:
           python scripts/desktop.py
       - if: runner.os == 'Linux'
         run: xvfb-run -a java -cp 'build/lib/*' radio.Launcher --verify-reader
+      - if: runner.os == 'macOS'
+        run: java -XstartOnFirstThread -cp 'build/lib/*' radio.Launcher --verify-reader
+      - if: runner.os == 'Windows'
+        run: java -cp 'build/lib/*' radio.Launcher --verify-reader
       - uses: actions/upload-artifact@v4
         with: {name: 'desktop-${{ matrix.os }}', path: 'out/*', compression-level: 0}

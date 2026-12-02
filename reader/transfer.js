@@ -51,7 +51,27 @@ if(location.origin==='http://127.0.0.1:37941'){
         }
       }
       books=await result(db.transaction('shelf').objectStore('shelf').getAll());
-      if(added.length)await selectBook(added[0].id);
+      const getSetting=(key,fallback)=>{try{return JSON.parse(data.locations?.['radio:'+key])??fallback;}catch{return fallback;}};
+      if($('importPrefs').checked){
+        const imported=getSetting('preferences',{});
+        for(const [key,defaultValue] of Object.entries(prefDefaults)){
+          if(typeof imported[key]!==typeof defaultValue)continue;
+          if(key==='typeSize'&&!['','large','extra'].includes(imported[key]))continue;
+          prefs[key]=imported[key];
+          if(key==='typeSize')$(key).value=prefs[key];else if(key!=='readAlong')$(key).checked=prefs[key];
+        }
+        localWrite('preferences',prefs);applyPrefs();
+      }
+      const last=getSetting('lastPlayed',{});
+      if(added.some(b=>b.id===last.book && b.chapters.some(c=>c.id===last.chapter))){
+        const b=added.find(b=>b.id===last.book),c=b.chapters.find(c=>c.id===last.chapter);
+        localWrite('lastPlayed',last);lastPlayed={...last,title:b.title,heading:c.title,image:b.image,colour:b.colour};
+      }
+      if(added.length){
+        const selection=getSetting('selection',{});
+        const active=added.find(b=>b.id===selection.book);
+        await selectBook(active?.id||added[0].id,active?selection.chapter:null);
+      }
       note('Imported '+added.length+' books. Skipped '+(data.library.length-added.length)+' already on this device.');
     }catch{note('Could not import this file. Choose a Story Radio bookshelf export.');}
     finally{event.target.value='';}
