@@ -1,4 +1,7 @@
 # story-radio
+
+> **Public beta test.** Story Radio is still being tested ahead of its full release. If something goes wrong, tell us what happened, which device you used and how we can reproduce it. [Report a bug](https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml).
+
 A free AA reading tool for people that I don't want to pay for AI reading tools mostly for fanfic people
 
 ## Download Story Radio
