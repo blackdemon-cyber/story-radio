@@ -17,15 +17,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '21'}
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils libwebkit2gtk-4.1-0 xvfb
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils xvfb
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
       - shell: bash
+        env: {RADIO_VERIFY: 1}
         run: |
           python scripts/prepare.py
           python scripts/desktop.py
-      - if: runner.os == 'Linux'
-        run: xvfb-run -a java -cp 'build/lib/*' radio.Launcher --verify-reader
-      - if: runner.os == 'macOS'
-        run: java -XstartOnFirstThread -cp 'build/lib/*' radio.Launcher --verify-reader
       - if: runner.os == 'Windows'
         run: java -cp 'build/lib/*' radio.Launcher --verify-reader
       - uses: actions/upload-artifact@v4

@@ -21,7 +21,7 @@ https://github.com/microsoft/onnxruntime
 https://github.com/xenova/phonemizer.js
 https://github.com/espeak-ng/espeak-ng
 
-Desktop app windows use Eclipse SWT 3.130.0. Its platform-specific binary
+Windows app windows use Eclipse SWT 3.130.0. Its platform-specific binary
 and source jars are included in the desktop application directory with the
 upstream notices. JSON-java 20240303 is distributed as its original jar.
 The packaged Java runtime includes its legal directory.
@@ -31,3 +31,6 @@ https://adoptium.net/
 
 Android packages use AndroidX Core and WebKit and the system WebView.
 https://developer.android.com/jetpack/androidx
+
+macOS and Linux bundle Electron and Chromium. Their notices are included
+with the Electron runtime. https://github.com/electron/electron

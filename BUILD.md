@@ -1,6 +1,6 @@
 # Story Radio launchers
 
-The desktop app opens the bundled reader inside an SWT window using the system rendering engine. Its Story Radio menu includes **Check for updates**. Android runs the reader in its own WebView. Books stay on the device. Desktop browsers, Android installs and the hosted Story Radio site have separate bookshelves. The original single-file reader is preserved at the repository root.
+The desktop app opens the bundled reader inside a dedicated window using WebView2 on Windows and bundled Electron on Mac and Linux. Its Story Radio menu includes **Check for updates**. Android runs the reader in its own WebView. Books stay on the device. Desktop browsers, Android installs and the hosted Story Radio site have separate bookshelves. The original single-file reader is preserved at the repository root.
 
 The reader includes a book and chapter editor, covers, six Kokoro voices and continuous chapter audio. Locally generated chapter audio plays in a native audio control. Long chapters take time to prepare before playback. The source checkout downloads the voice assets during the build.
 
@@ -21,7 +21,7 @@ Voice engine: kokoro-js 1.2.1, Transformers.js 3.5.1 and onnx-community/Kokoro-8
 ## Publisher credentials and redistribution
 
 Windows uses WebView2 Evergreen. Install the Microsoft runtime if absent.
-Debian and Ubuntu need GTK 3 and WebKitGTK. macOS uses system WebKit.
+Mac and Linux installers bundle Chromium and require Node 24 and npm at build time.
 The desktop application's Story Radio menu provides updates and access to
 the previous browser bookshelf. In the old browser use Move my bookshelf
 to export a file, then import the file in the desktop application. Keep the
@@ -46,3 +46,9 @@ See reader/THIRD-PARTY.txt for the dependency inventory. The publisher
 should confirm the transitive notice and corresponding-source obligations
 for the exact bundled voice engine, including its eSpeak-derived component.
 Choosing a licence for original Story Radio code is a separate owner decision.
+
+On a publisher-controlled Windows build machine, make the certificate available
+in the signing user's certificate store and set `RADIO_WINDOWS_CERT_SHA1` to
+its thumbprint. Set `RADIO_SIGNTOOL` if signtool.exe is outside PATH. This
+signs and verifies the completed EXE installer.
+Mac release machines use electron-builder’s Developer ID and notarisation settings.
