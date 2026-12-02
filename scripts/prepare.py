@@ -32,11 +32,12 @@ for name in ('config.json','tokenizer.json','tokenizer_config.json','onnx/model_
         shutil.copyfileobj(reply,out)
 assert (ROOT/'model/onnx/model_quantized.onnx').stat().st_size==92361116
 
-# The npm distribution omits standalone notices. Fetch them from the runtime
-# revision named in Transformers.js 3.5.1's onnxruntime-web dependency.
-legal=ROOT/'legal'
-legal.mkdir(exist_ok=True)
-for filename in ('LICENSE','ThirdPartyNotices.txt'):
-    urllib.request.urlretrieve(
-        'https://raw.githubusercontent.com/microsoft/onnxruntime/89f8206ba4/'+filename,
-        legal/('ONNX-'+filename+'.txt' if filename=='LICENSE' else 'ONNX-'+filename))
+# Microsoft publishes runtime licence and third-party notices with its 1.22 distribution.
+import zipfile
+notices_url='https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.managed/1.22.0/microsoft.ml.onnxruntime.managed.1.22.0.nupkg'
+with urllib.request.urlopen(notices_url,timeout=90) as reply:
+    with zipfile.ZipFile(io.BytesIO(reply.read())) as notices:
+        legal=ROOT/'legal'
+        legal.mkdir(exist_ok=True)
+        for filename in ('LICENSE.txt','ThirdPartyNotices.txt'):
+            (legal/('ONNX-'+filename)).write_bytes(notices.read(filename))

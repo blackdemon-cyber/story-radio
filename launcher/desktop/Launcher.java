@@ -27,6 +27,7 @@ public final class Launcher {
         server.createContext("/",x->{
             try{
                 String path=x.getRequestURI().getPath();
+                if(Boolean.getBoolean("radio.verify"))System.out.println("Loading "+path);
                 if(path.equals("/"))path="/index.html";
                 if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host")) || !x.getRequestMethod().equals("GET") || path.contains("..") || !path.matches("/[A-Za-z0-9_./-]+")){
                     x.sendResponseHeaders(404,-1);return;
@@ -39,6 +40,7 @@ public final class Launcher {
                 }
             }finally{x.close();}
         });
+        server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
         server.start();return server;
     }
     private static int message(Shell shell,String text,int style){
@@ -77,9 +79,9 @@ public final class Launcher {
                 String state="";
                 try{
                     state=(String)reader.evaluate("if (!document.getElementById('play') || document.getElementById('play').disabled) return 'waiting';"+
-                        "if (!window.radioVerification){window.radioVerification='running'; const w=new Worker('voice-worker.js',{type:'module'});"+
+                        "if (!window.radioVerification){window.radioVerification='running'; try {const w=new Worker('voice-worker.js',{type:'module'});"+
                         "w.onmessage=e=>{window.radioVerification=e.data.samples?.length>100?'passed':'error '+e.data.error;w.terminate();};"+
-                        "w.onerror=e=>window.radioVerification='error '+e.message;w.postMessage({voice:'af_heart',text:'Welcome home.'});} return window.radioVerification;");
+                        "w.onerror=e=>window.radioVerification='error '+e.message;w.postMessage({voice:'af_heart',text:'Welcome home.'});}catch(e){window.radioVerification='error '+e;}} return window.radioVerification;");
                 }catch(RuntimeException ignored){}
                 if("passed".equals(state)){System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
                 if(System.nanoTime()>deadline || (state!=null && state.startsWith("error")))throw new IllegalStateException("Desktop narration check: "+state);
@@ -90,6 +92,7 @@ public final class Launcher {
     }
     public static void main(String[] args){
         boolean verify=args.length==1 && args[0].equals("--verify-reader");
+        if(verify)System.setProperty("radio.verify","true");
         Display.setAppName("Story Radio");
         System.setProperty("org.eclipse.swt.browser.EdgeDataDir",Path.of(System.getProperty("user.home"),".story-radio","webview").toString());
         Display display=new Display();Shell shell=new Shell(display);HttpServer server=null;
