@@ -31,3 +31,13 @@ for name in ('config.json','tokenizer.json','tokenizer_config.json','onnx/model_
     with urllib.request.urlopen(url,timeout=300) as reply, dest.open('wb') as out:
         shutil.copyfileobj(reply,out)
 assert (ROOT/'model/onnx/model_quantized.onnx').stat().st_size==92361116
+
+# Microsoft publishes runtime licence and third-party notices with its 1.22 distribution.
+import zipfile
+notices_url='https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.managed/1.22.0/microsoft.ml.onnxruntime.managed.1.22.0.nupkg'
+with urllib.request.urlopen(notices_url,timeout=90) as reply:
+    with zipfile.ZipFile(io.BytesIO(reply.read())) as notices:
+        legal=ROOT/'legal'
+        legal.mkdir(exist_ok=True)
+        for filename in ('LICENSE.txt','ThirdPartyNotices.txt'):
+            (legal/('ONNX-'+filename)).write_bytes(notices.read(filename))

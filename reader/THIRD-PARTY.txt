@@ -1,0 +1,36 @@
+Story Radio – third-party software
+
+Kokoro inference uses kokoro-js 1.2.1 and Transformers.js 3.5.1.
+The build modifies the Kokoro web bundle so voices load from this device
+and the reader can configure the offline runtime. The build copies the
+upstream licence texts to Kokoro-LICENSE.txt and Transformers-LICENSE.txt.
+Package sources:
+https://www.npmjs.com/package/kokoro-js/v/1.2.1
+https://github.com/huggingface/transformers.js/tree/3.5.1
+
+Kokoro-82M-v1.0 ONNX model and voices are published under Apache-2.0.
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+https://huggingface.co/hexgrad/Kokoro-82M
+
+The inference bundle includes other software. ONNX Runtime is from Microsoft.
+The phonemizer uses eSpeak NG. Consult the corresponding upstream notices
+and source licences when redistributing a modified bundle. The legal directory
+includes the phonemizer licence, eSpeak NG copying terms and upstream notices
+from Microsoft’s ONNX Runtime 1.22.0 distribution.
+https://github.com/microsoft/onnxruntime
+https://github.com/xenova/phonemizer.js
+https://github.com/espeak-ng/espeak-ng
+
+Windows app windows use Eclipse SWT 3.130.0. Its platform-specific binary
+and source jars are included in the desktop application directory with the
+upstream notices. JSON-java 20240303 is distributed as its original jar.
+The packaged Java runtime includes its legal directory.
+https://github.com/eclipse-platform/eclipse.platform.swt
+https://github.com/stleary/JSON-java/tree/20240303
+https://adoptium.net/
+
+Android packages use AndroidX Core and WebKit and the system WebView.
+https://developer.android.com/jetpack/androidx
+
+macOS and Linux bundle Electron and Chromium. Their notices are included
+with the Electron runtime. https://github.com/electron/electron

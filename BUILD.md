@@ -1,6 +1,6 @@
 # Story Radio launchers
 
-The desktop launcher opens the bundled reader in the default browser at a fixed loopback address and keeps a separate **Check for updates** button. Android runs the reader in its own WebView. Books stay on the device. Desktop browsers, Android installs and the hosted Story Radio site have separate bookshelves. The original single-file reader is preserved at the repository root.
+The desktop app opens the bundled reader inside a dedicated window using WebView2 on Windows and bundled Electron on Mac and Linux. Its Story Radio menu includes **Check for updates**. Android runs the reader in its own WebView. Books stay on the device. Desktop browsers, Android installs and the hosted Story Radio site have separate bookshelves. The original single-file reader is preserved at the repository root.
 
 The reader includes a book and chapter editor, covers, six Kokoro voices and continuous chapter audio. Locally generated chapter audio plays in a native audio control. Long chapters take time to prepare before playback. The source checkout downloads the voice assets during the build.
 
@@ -17,3 +17,38 @@ Change the root VERSION file to a higher three-part version to build and publish
 For upgradable Android releases configure repository Actions secrets `ANDROID_KEYSTORE_B64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` using one backed-up private release keystore. Never commit the keystore or passwords. CI builds a separately labelled preview APK when those secrets are absent. A preview cannot update into the production app while preserving its private app data.
 
 Voice engine: kokoro-js 1.2.1, Transformers.js 3.5.1 and onnx-community/Kokoro-82M-v1.0-ONNX. Their licences accompany the bundled runtime. The standalone edition uses the public model and performs synthesis on the user's device.
+
+## Publisher credentials and redistribution
+
+Windows uses WebView2 Evergreen. Install the Microsoft runtime if absent.
+Mac and Linux installers bundle Chromium and require Node 24 and npm at build time.
+The desktop application's Story Radio menu provides updates and access to
+the previous browser bookshelf. In the old browser use Move my bookshelf
+to export a file, then import the file in the desktop application. Keep the
+original browser data. Audio recordings can be generated again.
+
+For public Windows EXE signing, the publisher must obtain a trusted signing
+identity. For macOS Developer ID distribution, an authorised Apple account
+must sign and submit the build for notarisation. For Android production
+updates, configure the existing four signing secrets with a publisher-owned
+release key and complete applicable developer verification. Do not paste keys
+into source control or issue reports. A direct Debian package can be built
+without a store account. Signing an APT repository is a separate distribution
+step. None of these packages implies store approval.
+
+- Windows: https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options
+- macOS: https://developer.apple.com/developer-id/
+- Android: https://developer.android.com/studio/publish/app-signing
+- Android identity: https://developer.android.com/developer-verification
+- Debian: https://wiki.debian.org/DebianRepository/UseThirdParty
+
+See reader/THIRD-PARTY.txt for the dependency inventory. The publisher
+should confirm the transitive notice and corresponding-source obligations
+for the exact bundled voice engine, including its eSpeak-derived component.
+Choosing a licence for original Story Radio code is a separate owner decision.
+
+On a publisher-controlled Windows build machine, make the certificate available
+in the signing user's certificate store and set `RADIO_WINDOWS_CERT_SHA1` to
+its thumbprint. Set `RADIO_SIGNTOOL` if signtool.exe is outside PATH. This
+signs and verifies the completed EXE installer.
+Mac release machines use electron-builder’s Developer ID and notarisation settings.

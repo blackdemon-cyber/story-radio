@@ -1,11 +1,9 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "changes": [
-    "Listen has a larger Play and Pause button. Open Accessibility to change control size, text size, line spacing or contrast.",
-    "Screen readers can announce chapter preparation and playback without reading every percentage.",
-    "Turn on Show chapter text to read along. You can scroll yourself or enable automatic scrolling.",
-    "In Edit, choose Assign by sentence to pick dialogue, preview a character’s voice and assign it.",
-    "After Start over, choose Restore position to return to your previous listening time.",
-    "Accessibility choices stay on this device. You can dismiss update notices and reopen What’s new at any time."
+    "On Windows, Mac and Linux, Story Radio now opens directly in its own desktop window. Your reader, editor, accessibility settings and six offline voices are available there.",
+    "On desktop, open the Story Radio menu for updates or to revisit your previous browser bookshelf. Under Move my bookshelf, export your books from the old browser and import them in the app window.",
+    "Bookshelf transfers include chapter text, covers, character voices and listening positions. You can also bring across your accessibility preferences.",
+    "On every platform, the reader now includes third-party software credits. Android continues to use the installed app and its existing local bookshelf."
   ]
 }

@@ -36,6 +36,8 @@ jobs:
         with: {distribution: temurin, java-version: '21'}
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot binutils
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
       - run: python3 scripts/desktop.py
         if: runner.os != 'Windows'
       - run: python scripts/desktop.py
