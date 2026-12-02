@@ -34,3 +34,7 @@ Open **How to use Story Radio** in the reader for a step-by-step guide. Assign n
 Choose **New book** to start another story. Pick a saved title in **Bookshelf** to return to its last chapter, listening time, narrator, character cast, cover and speed. Books from 1.1 migrate locally in the same installation and browser profile. The app loads bookshelf titles and the selected chapter on demand. Chapter edits write just that chapter's text.
 
 The optional replay cache keeps one generated chapter recording up to 16 MiB. Longer chapters can still play and may need to be prepared again later. The voice model is bundled once and its synthesis worker is released after preparation. Preparing a chapter uses processor time and memory. Background playback availability depends on the device and browser.
+
+## Report a problem
+
+Choose **Report a problem** in the reader, sign in to GitHub, and submit the form. Include the device and what happened. Everyone can [browse existing reports](https://github.com/blackdemon-cyber/story-radio/issues), follow the discussion, and see which issues have been closed. [Open the bug report form](https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml).

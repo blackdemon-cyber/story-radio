@@ -28,7 +28,17 @@ public final class Player extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient(){
             public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){WebResourceResponse response=loader.shouldInterceptRequest(r.getUrl()); String path=r.getUrl().getPath(); if(response!=null && path!=null){if(path.endsWith(".mjs")||path.endsWith(".js"))response.setMimeType("text/javascript"); if(path.endsWith(".wasm")) response.setMimeType("application/wasm");}return response;}
-            public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
+            public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+                if(r.isForMainFrame() && r.hasGesture()){
+                    Uri uri=r.getUrl();
+                    String link=uri.toString();
+                    if(link.equals("https://github.com/blackdemon-cyber/story-radio/issues") || link.equals("https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml")){
+                        try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
+                        catch(android.content.ActivityNotFoundException e){notice("Open https://github.com/blackdemon-cyber/story-radio/issues in a browser to report a problem.");}
+                    }
+                }
+                return true;
+            }
         });
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
         update.setOnClickListener(v->check());

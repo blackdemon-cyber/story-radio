@@ -1,0 +1,37 @@
+name: Report a problem
+description: Tell the Story Radio maintainers what went wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "This report will be public. Leave out private story text, personal details and passwords."
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where did it happen?
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Android
+        - Other or unsure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe what you were trying to do, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: List the steps if you remember them.
+  - type: input
+    id: version
+    attributes:
+      label: Story Radio version
+      description: Include the version if you know it.
