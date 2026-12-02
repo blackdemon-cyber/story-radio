@@ -29,3 +29,13 @@ jobs:
         run: java -cp 'build/lib/*' radio.Launcher --verify-reader
       - uses: actions/upload-artifact@v4
         with: {name: 'desktop-${{ matrix.os }}', path: 'out/*', compression-level: 0}
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: gradle assembleDebug
+        working-directory: launcher/android

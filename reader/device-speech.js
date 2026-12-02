@@ -42,6 +42,7 @@ function connectDeviceSpeech(){
       $('engineStatus').textContent=Object.keys(engines).length+' installed engines available.';
     }catch(e){$('engineStatus').textContent=e.message;}
   }
+  window.addEventListener('storyradio-resume',refresh);
   refresh();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
   window.addEventListener('focus',refresh);
 }

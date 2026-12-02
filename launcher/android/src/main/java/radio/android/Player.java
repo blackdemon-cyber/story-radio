@@ -75,5 +75,6 @@ public final class Player extends Activity {
             }catch(Exception e){notice(e.getMessage());}finally{runOnUiThread(()->update.setEnabled(true));}
         });
     }
+    @Override public void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('storyradio-resume'))",null);}
     @Override public void onDestroy(){if(speech!=null)speech.close();web.destroy();io.shutdownNow();super.onDestroy();}
 }

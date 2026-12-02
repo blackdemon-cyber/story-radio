@@ -78,8 +78,8 @@ public final class Launcher {
                 if(reader.isDisposed())return;
                 String state="";
                 try{
-                    state=(String)reader.evaluate("""
-                        if (!document.getElementById('play') || document.getElementById('play').disabled) return 'waiting';
+                    state=(String)reader.evaluate("return window.radioVerification || (document.getElementById('play') && !document.getElementById('play').disabled ? 'start' : 'waiting');");
+                    if("start".equals(state))reader.execute("""
                         if (!window.radioVerification) {
                           window.radioVerification='testing playback';
                           (async()=>{
@@ -104,9 +104,8 @@ public final class Launcher {
                             window.radioVerification='passed';
                           })().catch(e=>window.radioVerification='error '+e.message);
                         }
-                        return window.radioVerification;
                         """);
-                }catch(RuntimeException ignored){}
+                }catch(RuntimeException e){System.err.println(e);}
                 if("passed".equals(state)){System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
                 if(System.nanoTime()>deadline || (state!=null && state.startsWith("error")))throw new IllegalStateException("Desktop narration check: "+state);
                 display.timerExec(500,this);
