@@ -78,10 +78,34 @@ public final class Launcher {
                 if(reader.isDisposed())return;
                 String state="";
                 try{
-                    state=(String)reader.evaluate("if (!document.getElementById('play') || document.getElementById('play').disabled) return 'waiting';"+
-                        "if (!window.radioVerification){window.radioVerification='running'; try {const w=new Worker('voice-worker.js',{type:'module'});"+
-                        "w.onmessage=e=>{window.radioVerification=e.data.samples?.length>100?'passed':'error '+e.data.error;w.terminate();};"+
-                        "w.onerror=e=>window.radioVerification='error '+e.message;w.postMessage({voice:'af_heart',text:'Welcome home.'});}catch(e){window.radioVerification='error '+e;}} return window.radioVerification;");
+                    state=(String)reader.evaluate("""
+                        if (!document.getElementById('play') || document.getElementById('play').disabled) return 'waiting';
+                        if (!window.radioVerification) {
+                          window.radioVerification='testing playback';
+                          (async()=>{
+                            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            async function verifyMedia(getMedia){
+                              for(let i=0;i<500;i++){
+                                const media=getMedia();
+                                if(media && media.currentTime>0.05 && !media.paused){
+                                  const bytes=await (await fetch(media.src)).arrayBuffer();
+                                  const decoded=await new OfflineAudioContext(1,1,24000).decodeAudioData(bytes);
+                                  if(media.muted || !media.volume || !decoded.getChannelData(0).some(x=>Math.abs(x)>0.01))throw Error('Silent output');
+                                  return;
+                                }
+                                await sleep(100);
+                              }
+                              throw Error('Audio clock did not start: '+document.getElementById('status').textContent+' '+document.getElementById('narratorStatus').textContent);
+                            }
+                            startBook();view(true);document.getElementById('previewNarrator').click();
+                            await verifyMedia(()=>previewAudio);stopPreview();
+                            const text=document.getElementById('text');text.value='Welcome home. Your book is ready to play.';text.oninput();
+                            view(false);document.getElementById('play').click();await verifyMedia(()=>audio);
+                            window.radioVerification='passed';
+                          })().catch(e=>window.radioVerification='error '+e.message);
+                        }
+                        return window.radioVerification;
+                        """);
                 }catch(RuntimeException ignored){}
                 if("passed".equals(state)){System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
                 if(System.nanoTime()>deadline || (state!=null && state.startsWith("error")))throw new IllegalStateException("Desktop narration check: "+state);
@@ -93,6 +117,7 @@ public final class Launcher {
     public static void main(String[] args){
         boolean verify=args.length==1 && args[0].equals("--verify-reader");
         if(verify)System.setProperty("radio.verify","true");
+        System.setProperty("org.eclipse.swt.browser.EdgeArgs","--autoplay-policy=no-user-gesture-required");
         Display.setAppName("Story Radio");
         System.setProperty("org.eclipse.swt.browser.EdgeDataDir",Path.of(System.getProperty("user.home"),".story-radio","webview").toString());
         Display display=new Display();Shell shell=new Shell(display);HttpServer server=null;

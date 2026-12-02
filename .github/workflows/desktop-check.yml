@@ -1,7 +1,7 @@
 name: Verify desktop app packages
 on:
   push:
-    branches: [desktop-app]
+    branches: [desktop-app, fix/issue-2-volume]
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-22.04, macos-15, macos-15-intel]
+        os: ${{ fromJSON(github.ref_name == 'fix/issue-2-volume' && '["windows-2022"]' || '["windows-2022","ubuntu-22.04","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
