@@ -16,7 +16,7 @@ A free AA reading tool for people that I don't want to pay for AI reading tools 
 | Intel MacBook | Story-Radio-macOS-x64.dmg |
 | Android | Story-Radio-Android.apk when release signing is configured, or Story-Radio-Android-preview.apk for testing |
 
-On desktop, start Story Radio and keep the launcher open while using the reader. On Android, open the app and use the reader directly. Paste text into a chapter, choose a narrator and press **Read aloud**. After the chapter audio is prepared it plays continuously, with punctuation and paragraph pauses. You can use the timeline, pause, or skip 15 seconds in either direction.
+On desktop, start Story Radio and keep the launcher open while using the reader. On Android, open the app and use the reader directly. Open **Edit** to paste text into a chapter and choose a narrator. Open **Listen** and tap **Play**. After the chapter audio is prepared it plays continuously, with punctuation and paragraph pauses. You can use the timeline, pause, or skip 15 seconds in either direction.
 
 Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
@@ -30,7 +30,7 @@ The [hosted reader source](hosted) includes the bookshelf, six AI voices, voice 
 
 Install the desktop package, open Story Radio, and leave its launcher running. It serves your browser on this computer only, at `http://127.0.0.1:37941/`. Speech generation, characters, books and listening positions are local. Android runs the bundled reader on the phone. GitHub is used to distribute installers and check for optional updates.
 
-Open **How to use Story Radio** in the reader for a step-by-step guide. Assign named voices under **Character voices**, write dialogue such as `Maya: Did you hear that?` on its own line, and press **Read aloud**. Use **Save place and pause** to stop. Reopen in the same browser profile and tap **Resume** to continue.
+Open **How to use Story Radio** in the reader for a step-by-step guide. In **Edit**, add a character and choose their voice. Highlight a line in the chapter and tap the character’s name below the text. Existing `Maya:` dialogue labels also work. In **Listen**, tap **Play** to prepare the recording. Playback starts automatically. A matching recording saved on the device shows **Ready to play**. Use **Save place and pause** to stop. Reopen in the same browser profile and tap **Continue listening**’s resume button to return to the saved time.
 
 ### The 1.2 bookshelf
 
