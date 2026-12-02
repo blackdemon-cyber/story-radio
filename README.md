@@ -22,3 +22,9 @@ Choose **Check for updates** inside the launcher to download and open a newer ma
 The standalone reader is in [reader](reader), and the native launcher code is in [launcher](launcher). To build, test or contribute a change, see [BUILD.md](BUILD.md). Fork the repository and submit a pull request. The original single-file reader remains available in the repository.
 
 The [hosted reader source](hosted) includes the bookshelf, six AI voices, voice previews, and continuous chapter playback from the deployed web edition. Its asset preparation script restores the larger third-party files and verifies their checksums.
+
+## Read on your own computer
+
+Install the desktop package, open Story Radio, and leave its launcher running. It serves your browser on this computer only, at `http://127.0.0.1:37941/`. Speech generation, characters, books and listening positions are local. Android runs the bundled reader on the phone. GitHub is used to distribute installers and check for optional updates.
+
+Open **How to use Story Radio** in the reader for a step-by-step guide. Assign named voices under **Character voices**, write dialogue such as `Maya: Did you hear that?` on its own line, and press **Read aloud**. Use **Save place and pause** to stop. Reopen in the same browser profile and tap **Resume** to continue.
