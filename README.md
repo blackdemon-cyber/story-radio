@@ -28,3 +28,9 @@ The [hosted reader source](hosted) includes the bookshelf, six AI voices, voice 
 Install the desktop package, open Story Radio, and leave its launcher running. It serves your browser on this computer only, at `http://127.0.0.1:37941/`. Speech generation, characters, books and listening positions are local. Android runs the bundled reader on the phone. GitHub is used to distribute installers and check for optional updates.
 
 Open **How to use Story Radio** in the reader for a step-by-step guide. Assign named voices under **Character voices**, write dialogue such as `Maya: Did you hear that?` on its own line, and press **Read aloud**. Use **Save place and pause** to stop. Reopen in the same browser profile and tap **Resume** to continue.
+
+### The 1.2 bookshelf
+
+Choose **New book** to start another story. Pick a saved title in **Bookshelf** to return to its last chapter, listening time, narrator, character cast, cover and speed. Books from 1.1 migrate locally in the same installation and browser profile. The app loads bookshelf titles and the selected chapter on demand. Chapter edits write just that chapter's text.
+
+The optional replay cache keeps one generated chapter recording up to 16 MiB. Longer chapters can still play and may need to be prepared again later. The voice model is bundled once and its synthesis worker is released after preparation. Preparing a chapter uses processor time and memory. Background playback availability depends on the device and browser.

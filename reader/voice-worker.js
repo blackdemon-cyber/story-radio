@@ -3,6 +3,8 @@ const root=new URL('./',import.meta.url).href;
 env.wasmPaths=root;
 modelEnvironment.allowLocalModels=true;
 modelEnvironment.allowRemoteModels=false;
+// The installed package already contains the model files.
+modelEnvironment.useBrowserCache=false;
 modelEnvironment.localModelPath=root;
 modelEnvironment.backends.onnx.wasm.numThreads=1;
 let model;

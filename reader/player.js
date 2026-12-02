@@ -5,12 +5,37 @@ let db,books=[],book,chapter,worker,url,sequence=0,readyKey='',generating=false;
 const status=msg=>$('status').textContent=msg;
 const chapterEntry=i=>({id:crypto.randomUUID(),title:'Chapter '+i,text:''});
 function newBook(){return {id:crypto.randomUUID(),title:'Untitled book',colour:'#315d47',image:'',chapters:[chapterEntry(1)]};}
-function save(){
-  if(!db){$('save').textContent='Storage unavailable. Keep a copy of your text.';return;}
-  const tx=db.transaction('books','readwrite');tx.objectStore('books').put(book);
+function result(request){
+  return new Promise((resolve,reject)=>{
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+let writeNumber=0, switching=0;
+function reportWrite(tx){
+  const n=++writeNumber;
   $('save').textContent='Saving…';
-  tx.oncomplete=()=>$('save').textContent='Saved on this device';
-  tx.onabort=()=>$('save').textContent='Save failed. Keep a copy of your text.';
+  tx.oncomplete=()=>{if(n===writeNumber)$('save').textContent='Saved on this device';};
+  tx.onabort=()=>{$('save').textContent='Save failed. Keep this reader open and copy your latest edits.';};
+}
+function saveText(){
+  if(!db)return;
+  const tx=db.transaction('texts','readwrite');
+  tx.objectStore('texts').put(chapter.text,chapter.id);
+  reportWrite(tx);
+}
+function metadata(b){
+  return {...b,chapters:b.chapters.map(({id,title})=>({id,title}))};
+}
+function save(target=book){
+  if(!db){$('save').textContent='Storage unavailable. Keep a copy of your text.';return;}
+  const tx=db.transaction(['books','shelf'],'readwrite');
+  tx.objectStore('books').put(metadata(target));
+  const summary={id:target.id,title:target.title};
+  tx.objectStore('shelf').put(summary);
+  const index=books.findIndex(item=>item.id===target.id);
+  if(index>=0)books[index]=summary;else books.push(summary);
+  reportWrite(tx);
 }
 function stop(){
   checkpoint();
@@ -30,36 +55,74 @@ function show(){
   $('books').value=book.id;$('chapters').value=chapter.id;$('title').value=book.title;
   $('heading').value=chapter.title;$('text').value=chapter.text;$('colour').value=book.colour;cover();
   $('voice').value=book.narrator||'af_heart';
-  $('speed').value=localRead('speed','1');
+  $('speed').value=book.speed||'1';
+  localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
   drawCast(); showResume();
 }
-async function init(){
-  try{
-    const req=indexedDB.open('story-radio-native',1);
-    req.onupgradeneeded=()=>req.result.createObjectStore('books',{keyPath:'id'});
-    db=await new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});
-    const rd=db.transaction('books').objectStore('books').getAll();
-    books=await new Promise((ok,no)=>{rd.onsuccess=()=>ok(rd.result);rd.onerror=()=>no(rd.error);});
-  }catch{db=null;}
-  if(!books.length){book=newBook();books.push(book);save();}else book=books[0];
-  const selected=localRead('selection',{});
-  book=books.find(b=>b.id===selected.book)||book;
-  chapter=book.chapters.find(c=>c.id===selected.chapter)||book.chapters[0];show();
+async function selectBook(id,preferred){
+  const token=++switching;
+  stop();
+  const next=await result(db.transaction('books').objectStore('books').get(id));
+  if(token!==switching||!next)return;
+  const choice=next.chapters.find(c=>c.id===(preferred||localRead('chapter-'+id,'')))||next.chapters[0];
+  const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
+  if(token!==switching)return;
+  book=next; chapter={...choice,text:text||''}; show();
 }
-$('newBook').onclick=()=>{book=newBook();books.push(book);chapter=book.chapters[0];show();save();};
-$('books').onchange=()=>{book=books.find(b=>b.id===$('books').value);chapter=book.chapters[0];show();};
-$('chapters').onchange=()=>{chapter=book.chapters.find(c=>c.id===$('chapters').value);show();};
-$('add').onclick=()=>{chapter=chapterEntry(book.chapters.length+1);book.chapters.push(chapter);show();save();};
+async function selectChapter(id){
+  const token=++switching;
+  stop();
+  const choice=book.chapters.find(c=>c.id===id);
+  const text=await result(db.transaction('texts').objectStore('texts').get(id));
+  if(token!==switching)return false;
+  chapter={...choice,text:text||''};show();return true;
+}
+function startBook(){
+  ++switching;
+  book=newBook();chapter=book.chapters[0];save();show();
+}
+async function init(){
+  const req=indexedDB.open('story-radio-native',2);
+  req.onupgradeneeded=event=>{
+    const tx=req.transaction;
+    const records=event.oldVersion ? tx.objectStore('books') : req.result.createObjectStore('books',{keyPath:'id'});
+    const shelf=req.result.createObjectStore('shelf',{keyPath:'id'});
+    const texts=req.result.createObjectStore('texts');
+    req.result.createObjectStore('recordings');
+    const scan=records.openCursor();
+    scan.onsuccess=()=>{
+      const cursor=scan.result;if(!cursor)return;
+      const old=cursor.value;
+      for(const c of old.chapters)texts.put(c.text||'',c.id);
+      old.speed||=localRead('speed','1');
+      cursor.update(metadata(old));
+      shelf.put({id:old.id,title:old.title});
+      cursor.continue();
+    };
+  };
+  db=await result(req);
+  db.onversionchange=()=>db.close();
+  if(window.caches) void caches.delete('radio-local-recordings-v1').catch(()=>{});
+  books=await result(db.transaction('shelf').objectStore('shelf').getAll());
+  if(!books.length){startBook();return;}
+  const last=localRead('selection',{});
+  const first=books.find(b=>b.id===last.book)||books[0];
+  await selectBook(first.id,first.id===last.book?last.chapter:null);
+}
+$('newBook').onclick=startBook;
+$('books').onchange=()=>selectBook($('books').value);
+$('chapters').onchange=()=>selectChapter($('chapters').value);
+$('add').onclick=()=>{++switching;chapter=chapterEntry(book.chapters.length+1);book.chapters.push({id:chapter.id,title:chapter.title});save();show();};
 $('title').oninput=()=>{book.title=$('title').value;$('books').selectedOptions[0].text=book.title;cover();save();};
-$('heading').oninput=()=>{chapter.title=$('heading').value;$('chapters').selectedOptions[0].text=chapter.title;save();};
-$('text').oninput=()=>{stop();chapter.text=$('text').value;localWrite('time-'+chapter.id,0);showResume();save();};
+$('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;save();};
+$('text').oninput=()=>{stop();chapter.text=$('text').value;localWrite('time-'+chapter.id,0);showResume();saveText();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
   const pic=await createImageBitmap(file),c=document.createElement('canvas'),k=Math.min(1,800/Math.max(pic.width,pic.height));
   c.width=Math.max(1,Math.round(pic.width*k));c.height=Math.max(1,Math.round(pic.height*k));c.getContext('2d').drawImage(pic,0,0,c.width,c.height);pic.close();
-  target.image=c.toDataURL('image/jpeg',.82);if(target===book){cover();save();}else if(db){db.transaction('books','readwrite').objectStore('books').put(target);}
+  target.image=c.toDataURL('image/jpeg',.82);if(target===book)cover();save(target);
 };
 function units(text){
   const result=[];
@@ -96,9 +159,12 @@ async function read(){
   try{
     const signature=JSON.stringify(groups);
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
-    const cacheKey=new URL('chapter-recordings/'+hash,location.href).href;
-    let cache, recording;
-    try{cache=await caches.open('radio-local-recordings-v1');recording=await (await cache.match(cacheKey))?.blob();}catch{}
+    // A single replaceable recording bounds persistent audio storage across tabs.
+    let recording;
+    try{
+      const recent=await result(db.transaction('recordings').objectStore('recordings').get('recent'));
+      if(recent?.hash===hash)recording=recent.audio;
+    }catch{}
     if(ticket!==sequence)return;
     if(!recording){
     worker ||= new Worker('voice-worker.js',{type:'module'});let hz=0;
@@ -115,22 +181,32 @@ async function read(){
       parts.push(new Blob([pcm.subarray(Math.max(0,first-300),Math.min(pcm.length,last+300)),new Int16Array(i+1<groups.length?Math.round(groups[i][1]*hz):0)]));
     }
     recording=wave(parts,hz);
-    if(cache) void cache.put(cacheKey,new Response(recording)).then(async()=>{
-      const keys=await cache.keys(); await Promise.all(keys.slice(0,Math.max(0,keys.length-4)).map(k=>cache.delete(k)));
-    }).catch(()=>{});
+    worker.terminate();worker=null;
+    parts.length=0;
+    if(recording.size<=16*1024*1024){
+      const tx=db.transaction('recordings','readwrite');
+      tx.objectStore('recordings').put({hash,audio:recording},'recent');
+      tx.onerror=event=>event.preventDefault();
+    }
     }
     const resumeTime=savedSeconds(chapter.id);
     url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);generating=false;$('play').textContent='Play';
     await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
     if(ticket!==sequence)return;
     audio.currentTime=Math.min(resumeTime,Math.max(0,audio.duration-.1));playingChapter=chapter.id;
-    audio.onended=()=>{localWrite('time-'+playingChapter,0);playingChapter=null;const next=book.chapters[book.chapters.indexOf(chapter)+1];if(next?.text.trim()){chapter=next;show();read();}else status('Chapter finished');};
+    audio.onended=async()=>{
+      localWrite('time-'+playingChapter,0);playingChapter=null;status('Chapter finished');
+      const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
+      if(next && (await result(db.transaction('texts').objectStore('texts').get(next.id)))?.trim() && ticket===sequence){
+        if(await selectChapter(next.id))read();
+      }
+    };
     try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
   }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
 }
 audio.onplay=()=>{$('play').textContent='Pause';status('Reading chapter');};audio.onpause=()=>{if(url){checkpoint();$('play').textContent='Resume';}};
 $('play').onclick=read;$('voice').onchange=()=>{stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
-$('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);localWrite('speed',$('speed').value);};
+$('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);book.speed=$('speed').value;save();};
 $('back').onclick=()=>{if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};
 let playingChapter=null, lastCheckpoint=0;
 function localRead(key, fallback){
@@ -193,4 +269,6 @@ function castUnits(text,narrator,cast){
   }
   flush();return output;
 }
-init();
+document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=true);
+init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);})
+.catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));
