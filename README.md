@@ -20,6 +20,12 @@ On desktop, start Story Radio to open the reader in its own app window. On Andro
 
 Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
+## Add Kokoro voices on Android
+
+In **Edit → More Android voices**, follow the official download link for your phone and approve installation in Android. If the engine is already installed, return to **Edit** and choose its **Device** entry under Narrator or Character voices. Story Radio checks for installed engines when you return. Choose a speaker in the engine’s own settings. The Kokoro v1.1 Chinese/English pack lists 103 speakers. The six bundled voices also work independently.
+
+[Official Kokoro engine downloads and voice samples](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html)
+
 ## Source and contributions
 
 The standalone reader is in [reader](reader), and the native launcher code is in [launcher](launcher). To build, test or contribute a change, see [BUILD.md](BUILD.md). Fork the repository and submit a pull request. The original single-file reader remains available in the repository.

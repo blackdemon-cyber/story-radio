@@ -1,9 +1,8 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "changes": [
-    "On Windows, Mac and Linux, Story Radio now opens directly in its own desktop window. Your reader, editor, accessibility settings and six offline voices are available there.",
-    "On desktop, open the Story Radio menu for updates or to revisit your previous browser bookshelf. Under Move my bookshelf, export your books from the old browser and import them in the app window.",
-    "Bookshelf transfers include chapter text, covers, character voices and listening positions. You can also bring across your accessibility preferences.",
-    "On every platform, the reader now includes third-party software credits. Android continues to use the installed app and its existing local bookshelf."
+    "Listen now has a visible Volume slider from 0% to 100%. It adjusts narration and character previews and remembers your level on this device. Use the arrow keys for fine adjustments.",
+    "Android now discovers installed text-to-speech engines for narrators and characters. In Edit, find the official Kokoro 103-speaker download, install it and return. Choose its speaker in the engine’s settings.",
+    "Windows can start audio when preparation finishes. Preview a narrator directly in Edit. If automatic preview playback is blocked, tap Play prepared preview to hear the recording."
   ]
 }

@@ -1,7 +1,7 @@
 name: Verify desktop app packages
 on:
   push:
-    branches: [desktop-app]
+    branches: [desktop-app, fix/issue-2-volume]
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-22.04, macos-15, macos-15-intel]
+        os: ${{ fromJSON(github.ref_name == 'fix/issue-2-volume' && '["windows-2022"]' || '["windows-2022","ubuntu-22.04","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,3 +29,13 @@ jobs:
         run: java -cp 'build/lib/*' radio.Launcher --verify-reader
       - uses: actions/upload-artifact@v4
         with: {name: 'desktop-${{ matrix.os }}', path: 'out/*', compression-level: 0}
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - run: gradle assembleDebug
+        working-directory: launcher/android

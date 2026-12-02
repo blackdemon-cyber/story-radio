@@ -63,16 +63,27 @@ function stopPreview(){
   if(previewWorker){previewWorker.terminate();previewWorker=null;}
   if(previewAudio){previewAudio.onended=null;previewAudio.pause();previewAudio=null;}
   if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
-  $('sample').textContent='Preview voice';
+  $('sample').textContent='Preview voice';$('previewNarrator').textContent='Preview narrator';
 }
-function sampleVoice(){
-  if(previewWorker||previewAudio){stopPreview();$('sentenceStatus').textContent='Preview stopped.';return;}
-  const person=book.cast.find(p=>p.name===$('speaker').value),line=$('line').selectedOptions[0];
-  if(!person||!line){$('sentenceStatus').textContent='Add chapter text and a character first.';return;}
+let activePreviewButton=null;
+function sampleVoice(narrator=false){
+  const button=$(narrator?'previewNarrator':'sample'),status=$(narrator?'narratorStatus':'sentenceStatus');
+  if(button===activePreviewButton && previewAudio?.paused){
+    previewAudio.play().catch(()=>{status.textContent='Playback failed. Check your audio output and try again.';});return;
+  }
+  if(previewWorker||previewAudio){
+    const same=button===activePreviewButton;
+    stopPreview();if(same){status.textContent='Preview stopped.';return;}
+  }
+  const person=narrator?{name:'narrator',voice:$('voice').value}:book.cast?.find(p=>p.name===$('speaker').value);
+  const text=narrator?'Welcome to Story Radio. This is your narrator.':$('line').selectedOptions[0]?.textContent.slice(0,160);
+  if(!person||!text){status.textContent='Add chapter text and a character first.';return;}
+  if(audio.muted||audio.volume===0){status.textContent='Volume is at zero. Raise Volume in Listen and try again.';return;}
   if(generating)stop();else audio.pause();
-  const task=new Worker('voice-worker.js',{type:'module'});previewWorker=task;
-  $('sample').textContent='Stop preview';$('sentenceStatus').textContent='Preparing voice preview…';
-  function failed(){if(previewWorker!==task && !previewAudio)return;stopPreview();$('sentenceStatus').textContent='Preview unavailable. Try again.';}
+  activePreviewButton=button;
+  const task=createSpeechWorker();previewWorker=task;
+  button.textContent='Stop preview';status.textContent='Preparing voice preview…';
+  function failed(){if(previewWorker!==task && !previewAudio)return;stopPreview();status.textContent='Preview unavailable. Try again.';}
   task.onerror=failed;
   task.onmessage=async e=>{
     if(task!==previewWorker)return;
@@ -80,12 +91,13 @@ function sampleVoice(){
     const pcm=Int16Array.from(e.data.samples,x=>Math.round(32767*Math.max(-1,Math.min(1,x))));
     task.terminate();previewWorker=null;
     previewUrl=URL.createObjectURL(wave([new Blob([pcm])],e.data.hz));
-    const clip=new Audio(previewUrl);previewAudio=clip;
-    clip.onended=()=>{stopPreview();$('sentenceStatus').textContent='Preview finished.';};
-    try{await clip.play();if(previewAudio===clip)$('sentenceStatus').textContent='Previewing '+person.name+'.';}
-    catch{if(previewAudio===clip)failed();}
+    const clip=new Audio(previewUrl);clip.volume=audio.muted?0:audio.volume;previewAudio=clip;
+    clip.onplaying=()=>{button.textContent='Stop preview';status.textContent='Previewing '+person.name+'.';};
+    clip.onended=()=>{stopPreview();status.textContent='Preview finished.';};
+    try{await clip.play();}
+    catch{if(previewAudio===clip){button.textContent='Play prepared preview';status.textContent='Preview ready. Press Play prepared preview.';}}
   };
-  task.postMessage({voice:person.voice,text:line.textContent.slice(0,160)});
+  task.postMessage({voice:person.voice,text});
 }
 function initAccessibility(){
   prefs={...prefDefaults,...localRead('preferences',{})};
@@ -100,7 +112,7 @@ function initAccessibility(){
   $('undo').onclick=()=>{if(undoPoint?.chapter===chapter.id)movePosition(undoPoint.time);clearUndo();$('restart').focus();};
   $('sentencePanel').ontoggle=refreshSentences;
   $('line').onchange=$('speaker').onchange=()=>{stopPreview();$('sentenceStatus').textContent='';};
-  $('sample').onclick=sampleVoice;
+  $('sample').onclick=()=>sampleVoice();$('previewNarrator').onclick=()=>sampleVoice(true);
   $('applyLine').onclick=()=>{
     const option=$('line').selectedOptions[0];
     if(!option||!$('speaker').value)return;

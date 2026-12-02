@@ -15,6 +15,7 @@ import java.io.File;
 public final class Player extends Activity {
     private Button update;
     private WebView web;
+    private DeviceSpeech speech;
     private final java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor();
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -32,7 +33,7 @@ public final class Player extends Activity {
                 if(r.isForMainFrame() && r.hasGesture()){
                     Uri uri=r.getUrl();
                     String link=uri.toString();
-                    if(link.equals("https://github.com/blackdemon-cyber/story-radio/issues") || link.equals("https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml")){
+                    if(link.equals("https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html") || link.equals("https://huggingface.co/csukuangfj2/sherpa-onnx-apk/resolve/main/tts-engine-new/2.0.3/sherpa-onnx-2.0.3-arm64-v8a-eng-tts-engine-kokoro-multi-lang-v1_1.apk") || link.equals("https://github.com/blackdemon-cyber/story-radio/issues") || link.equals("https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml")){
                         try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
                         catch(android.content.ActivityNotFoundException e){notice("Open https://github.com/blackdemon-cyber/story-radio/issues in a browser to report a problem.");}
                     }
@@ -40,6 +41,11 @@ public final class Player extends Activity {
                 return true;
             }
         });
+        if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
+            speech=new DeviceSpeech(this);
+            androidx.webkit.WebViewCompat.addWebMessageListener(web,"StorySpeech",java.util.Collections.singleton("https://appassets.androidplatform.net"),
+                (view,message,origin,mainFrame,reply)->{if(mainFrame)speech.receive(message.getData(),reply);});
+        }
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
         update.setOnClickListener(v->check());
     }
@@ -69,5 +75,6 @@ public final class Player extends Activity {
             }catch(Exception e){notice(e.getMessage());}finally{runOnUiThread(()->update.setEnabled(true));}
         });
     }
-    @Override public void onDestroy(){web.destroy();io.shutdownNow();super.onDestroy();}
+    @Override public void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('storyradio-resume'))",null);}
+    @Override public void onDestroy(){if(speech!=null)speech.close();web.destroy();io.shutdownNow();super.onDestroy();}
 }
