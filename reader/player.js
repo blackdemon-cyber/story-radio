@@ -98,6 +98,7 @@ function show(){
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
   $('books').value=book.id;$('chapters').value=chapter.id;$('title').value=book.title;
   $('heading').value=chapter.title;$('text').value=chapter.text;$('colour').value=book.colour;cover();
+  ensureDeviceOption($('voice'),book.narrator);
   $('voice').value=book.narrator||'af_heart';
   $('speed').value=book.speed||'1';
   localWrite('chapter-'+book.id,chapter.id);
@@ -206,6 +207,8 @@ function spokenGroups(){
   return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges);
 }
 async function recordingHash(groups){
+    // Engine-owned speaker settings can change without exposing a voice ID.
+    if(groups.some(group=>group[2].startsWith('android:')))return null;
     const signature=JSON.stringify(groups);
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
 }
@@ -240,11 +243,11 @@ async function read(){
     let recording;
     try{
       const recent=await result(db.transaction('recordings').objectStore('recordings').get('recent'));
-      if(recent?.hash===hash)recording=recent.audio;
+      if(hash && recent?.hash===hash)recording=recent.audio;
     }catch{}
     if(ticket!==sequence)return;
     if(!recording){
-    worker ||= new Worker('voice-worker.js',{type:'module'});let hz=0;
+    worker ||= createSpeechWorker();let hz=0;
     for(let i=0;i<groups.length;i++){
       status('Preparing '+chapter.title+' · '+Math.floor(i*100/groups.length)+'%','Preparing '+chapter.title+'. Playback starts automatically.');$('hint').textContent='Playback starts automatically';
       const data=await new Promise((ok,no)=>{
@@ -260,7 +263,7 @@ async function read(){
     recording=wave(parts,hz);
     worker.terminate();worker=null;
     parts.length=0;
-    if(recording.size<=16*1024*1024){
+    if(hash && recording.size<=16*1024*1024){
       const tx=db.transaction('recordings','readwrite');
       tx.objectStore('recordings').put({hash,audio:recording},'recent');tx.objectStore('recordings').put(hash,'hash');
       tx.onerror=event=>event.preventDefault();
@@ -343,7 +346,8 @@ function drawCast(){
     const row=document.createElement('div'), name=document.createElement('strong'), select=document.createElement('select'), remove=document.createElement('button');
     name.textContent=person.name;select.setAttribute('aria-label','Voice for '+person.name);
     for(const [id,label] of Object.entries(names))select.add(new Option(label,id));
-    select.value=person.voice;select.onchange=()=>{stop();person.voice=select.value;save();showResume();};
+    ensureDeviceOption(select,person.voice);select.dataset.voice=person.voice;
+    select.value=person.voice;select.onchange=()=>{stop();person.voice=select.value;select.dataset.voice=person.voice;save();showResume();};
     remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+person.name);
     remove.onclick=()=>{stop();book.cast=book.cast.filter(p=>p!==person);save();drawCast();showResume();};
     row.className='cast-row';row.append(name,select,remove);list.append(row);
@@ -401,5 +405,6 @@ function initVolume(){
 }
 initVolume();
 initAccessibility();
+initDeviceSpeech();
 init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));

@@ -1,6 +1,7 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.0",
   "changes": [
-    "Listen now has a visible Volume slider from 0% to 100%. It adjusts narration and character previews and remembers your level on this device. Use the arrow keys for fine adjustments."
+    "Listen now has a visible Volume slider from 0% to 100%. It adjusts narration and character previews and remembers your level on this device. Use the arrow keys for fine adjustments.",
+    "Android now discovers installed text-to-speech engines for narrators and characters. In Edit, find the official Kokoro 103-speaker download, install it and return. Choose its speaker in the engine’s settings."
   ]
 }

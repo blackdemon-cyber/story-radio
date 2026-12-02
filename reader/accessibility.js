@@ -70,7 +70,7 @@ function sampleVoice(){
   const person=book.cast.find(p=>p.name===$('speaker').value),line=$('line').selectedOptions[0];
   if(!person||!line){$('sentenceStatus').textContent='Add chapter text and a character first.';return;}
   if(generating)stop();else audio.pause();
-  const task=new Worker('voice-worker.js',{type:'module'});previewWorker=task;
+  const task=createSpeechWorker();previewWorker=task;
   $('sample').textContent='Stop preview';$('sentenceStatus').textContent='Preparing voice preview…';
   function failed(){if(previewWorker!==task && !previewAudio)return;stopPreview();$('sentenceStatus').textContent='Preview unavailable. Try again.';}
   task.onerror=failed;

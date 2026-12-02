@@ -127,6 +127,23 @@ const assert=require('node:assert/strict');
     assert.deepEqual(external,[]);
     await page.locator('#status').filter({hasText:'Chapter finished'}).waitFor({timeout:45000});
     assert.ok(await page.locator('#audio').evaluate(a=>a.duration>1 && a.ended));
+    await page.evaluate(async()=>{
+      const pcm=new Int16Array(2400).fill(1024);
+      const bytes=new Uint8Array(await wave([new Blob([pcm])],24000).arrayBuffer());
+      const wav=btoa(String.fromCharCode(...bytes));
+      window.StorySpeech={postMessage(raw){
+        const {id,op,engine}=JSON.parse(raw);
+        const data=op==='list'?{id,engines:{'test.kokoro':'Kokoro 103 speakers'}}:
+          engine==='test.kokoro'?{id,wav}:{id,error:'Invalid engine'};
+        queueMicrotask(()=>this.onmessage({data:JSON.stringify(data)}));
+      }};
+      connectDeviceSpeech();
+    });
+    await page.locator('#editTab').click();
+    await page.locator('#voice').selectOption('android:test.kokoro');
+    await page.locator('#listenTab').click();
+    await page.locator('#play').click();
+    await page.waitForFunction(()=>document.querySelector('#audio').currentTime>0);
     console.log('Passed bookshelf persistence and continuous two-paragraph neural audio playback.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
