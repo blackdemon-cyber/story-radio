@@ -17,7 +17,8 @@ jobs:
       - run: python scripts/prepare.py
       - run: gradle assembleDebug
         working-directory: launcher/android
-      - run: npm install --no-save --ignore-scripts playwright-core@1.55.0
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
