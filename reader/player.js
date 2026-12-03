@@ -365,10 +365,15 @@ async function read(){
     if(!recording){
     backgroundPreparation(true);
     const started=performance.now(),total=groups.reduce((n,[line])=>n+line.length,0);
-    let completed=0,estimateAt=0,hz=0;
+    // Seed the first estimate from a previous run with the same narrator.
+    // Never learn inference speed from a cached clip or a voice preview.
+    const rateKey='preparation-ms-per-character-'+groups[0][2];
+    const prior=Number(localRead(rateKey,0));
+    let completed=0,estimateAt=prior>0?started+prior*total:0,hz=0;
+    let measuredChars=0,measuredMs=0;
     function progress(){
       const seconds=Math.ceil((estimateAt-performance.now())/1000);
-      const left=!completed?'Estimating time…':seconds>0?'About '+clock(seconds)+' left':'Updating estimate…';
+      const left=!estimateAt?'Estimating time…':seconds>0?'About '+clock(seconds)+' left':'Updating estimate…';
       $('preparation').hidden=false;
       $('preparation').textContent='Preparing '+chapter.title+' · '+Math.floor(100*completed/total)+'% · '+left;
     }
@@ -377,15 +382,21 @@ async function read(){
     progress();preparationTimer=setInterval(progress,1000);
     for(let i=0;i<groups.length;i++){
 
-      const clip=await renderSpeech(groups[i][0],groups[i][2],ticket);
+      const [line,,voice]=groups[i],cached=recentSpeech.has(JSON.stringify([voice,line]));
+      const before=performance.now();
+      const clip=await renderSpeech(line,voice,ticket);
       if(ticket!==sequence)return;
       completed+=groups[i][0].length;
       const now=performance.now();
+      if(!cached && voice===groups[0][2] && !previewAudio && !previewWorker){
+        measuredChars+=line.length;measuredMs+=now-before;
+      }
       estimateAt=now+(now-started)*(total-completed)/completed;
       progress();
       hz=clip.hz;parts.push(clip.pcm);
       if(i+1<groups.length)parts.push(new Blob([new Int16Array(Math.round(groups[i][1]*hz))]));
     }
+    if(measuredChars>0)localWrite(rateKey,measuredMs/measuredChars);
     recording=wave(parts,hz);
     worker?.terminate();worker=null;
     parts.length=0;
