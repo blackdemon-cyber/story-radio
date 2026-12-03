@@ -15,15 +15,59 @@ let writeNumber=0, switching=0;
 function reportWrite(tx){
   const n=++writeNumber;
   $('save').textContent='Saving…';
-  tx.oncomplete=()=>{if(n===writeNumber)$('save').textContent='Saved on this device';};
+  tx.oncomplete=()=>{if(n===writeNumber)$('save').textContent=failures.size?'Unsaved writing needs attention.':'Saved on this device';};
   tx.onabort=()=>{$('save').textContent='Save failed. Keep this reader open and copy your latest edits.';};
 }
-function saveText(){
-  if(!db)return;
-  const tx=db.transaction('texts','readwrite');
-  tx.objectStore('texts').put({text:chapter.text,ranges:chapter.ranges||[]},chapter.id);
-  reportWrite(tx);
+const writes=new Map(), failures=new Map();
+let editingSession=false;
+function displayFailures(){
+  $('unsaved').hidden=!failures.size;
+  const list=$('unsavedList');list.replaceChildren();
+  for(const [id,entry] of failures){
+    const row=document.createElement('div'),label=document.createElement('strong');
+    const retry=document.createElement('button'),copy=document.createElement('button');
+    label.textContent=entry.label+' ';retry.textContent='Retry save';copy.textContent='Copy unsaved chapter';
+    retry.onclick=()=>writeChapter(id,entry);
+    copy.onclick=async()=>{
+      try{await navigator.clipboard.writeText(entry.content.text);copy.textContent='Copied';}
+      catch{const field=document.createElement('textarea');field.readOnly=true;field.value=entry.content.text;
+        field.setAttribute('aria-label','Unsaved chapter text');row.append(field);field.focus();field.select();}
+    };
+    row.append(label,retry,copy);list.append(row);
+  }
 }
+function writeChapter(id,entry){
+  const n=++writeNumber;
+  writes.set(id,entry);
+  function failed(){
+    if(writes.get(id)!==entry)return;
+    failures.set(id,entry);displayFailures();$('save').textContent='Chapter save failed.';
+  }
+  try{
+    const tx=db.transaction('texts','readwrite');
+    tx.objectStore('texts').put(entry.content,id);$('save').textContent='Saving…';
+    tx.onabort=failed;
+    tx.oncomplete=()=>{
+      if(writes.get(id)!==entry)return;
+      writes.delete(id);if(failures.delete(id))displayFailures();
+      if(n===writeNumber)$('save').textContent=failures.size?'Unsaved writing needs attention.':'Saved on this device';
+    };
+  }catch{failed();}
+}
+function saveText(){
+  const content={text:chapter.text,ranges:chapter.ranges||[],previous:chapter.previous||null};
+  const entry={label:book.title+' · '+chapter.title,content};
+  if(failures.has(chapter.id)){failures.set(chapter.id,entry);displayFailures();}
+  writeChapter(chapter.id,entry);
+}
+function refreshDraft(){ $('restoreDraft').hidden=!chapter.previous; }
+$('restoreDraft').onclick=()=>{
+  if(!chapter.previous || !confirm('Restore the previous draft of this chapter? The current text will become the previous draft.'))return;
+  stop();
+  const old={text:chapter.text,ranges:chapter.ranges||[]};
+  Object.assign(chapter,chapter.previous);chapter.previous=old;editingSession=true;
+  $('text').value=chapter.text;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();refreshDraft();
+};
 function metadata(b){
   return {...b,chapters:b.chapters.map(({id,title})=>({id,title}))};
 }
@@ -93,6 +137,7 @@ $('resume').onclick=async()=>{
   if(!generating && audio.paused)await read();
 };
 function show(){
+  editingSession=false;refreshDraft();
   clearUndo();
   stop();$('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
@@ -113,7 +158,7 @@ async function selectBook(id,preferred){
   const choice=next.chapters.find(c=>c.id===(preferred||localRead('chapter-'+id,'')))||next.chapters[0];
   const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
   if(token!==switching)return;
-  book=next; chapter={...choice,...chapterContent(text)}; show();
+  book=next; chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)}; show();
 }
 async function selectChapter(id){
   const token=++switching;
@@ -121,7 +166,7 @@ async function selectChapter(id){
   const choice=book.chapters.find(c=>c.id===id);
   const text=await result(db.transaction('texts').objectStore('texts').get(id));
   if(token!==switching)return false;
-  chapter={...choice,...chapterContent(text)};show();return true;
+  chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)};show();return true;
 }
 function startBook(){
   ++switching;
@@ -170,10 +215,15 @@ $('chapters').onchange=()=>selectChapter($('chapters').value);
 $('add').onclick=()=>{++switching;chapter=chapterEntry(book.chapters.length+1);book.chapters.push({id:chapter.id,title:chapter.title});save();show();};
 $('title').oninput=()=>{book.title=$('title').value;$('books').selectedOptions[0].text=book.title;cover();save();};
 $('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;$('editChapters').selectedOptions[0].text=chapter.title;cover();save();};
-$('text').oninput=()=>{stop();const old=chapter.text,next=$('text').value;
+$('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
   let start=0,tail=0;
   while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
   while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
+  const removed=old.length-start-tail;
+  if(old && old!==next && (!editingSession || event?.inputType==='insertFromPaste' || (removed>1 && removed>=old.length/2))){
+    chapter.previous={text:old,ranges:chapter.ranges||[]};
+  }
+  editingSession=true;refreshDraft();
   const shift=next.length-old.length;
   chapter.ranges=(chapter.ranges||[]).flatMap(r=>r.end<=start?[r]:r.start>=old.length-tail?[{...r,start:r.start+shift,end:r.end+shift}]:[]);
   chapter.text=next;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
@@ -206,7 +256,7 @@ function wave(parts,hz){
   tag(0,'RIFF');v.setUint32(4,36+bytes,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,hz,true);v.setUint32(28,hz*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,bytes,true);return new Blob([buf,...parts],{type:'audio/wav'});
 }
 function spokenGroups(){
-  return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges);
+  return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges).map(([line,pause,voice])=>[line,pause,effectiveVoice(voice)]);
 }
 async function recordingHash(groups,allowDevice=false){
     // Engine-owned speaker settings can change without exposing a voice ID.
@@ -303,7 +353,7 @@ async function read(){
   }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
 }
 audio.onplay=()=>{if(playingChapter)rememberPlaying();$('play').textContent='Pause';status('Reading chapter');};audio.onpause=()=>{if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
-$('play').onclick=read;$('voice').onchange=()=>{stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
+$('play').onclick=read;$('voice').onchange=()=>{if(!allowDeviceVoice($('voice').value)){$('voice').value=book.narrator||'af_heart';return;}stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
 $('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);book.speed=$('speed').value;save();};
 $('back').onclick=()=>{if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};
 let playingChapter=null, lastCheckpoint=0;
@@ -364,7 +414,7 @@ function drawCast(){
     name.textContent=person.name;select.setAttribute('aria-label','Voice for '+person.name);
     for(const [id,label] of Object.entries(names))select.add(new Option(label,id));
     ensureDeviceOption(select,person.voice);select.dataset.voice=person.voice;
-    select.value=person.voice;select.onchange=()=>{stop();person.voice=select.value;select.dataset.voice=person.voice;save();showResume();};
+    select.value=person.voice;select.onchange=()=>{if(!allowDeviceVoice(select.value)){select.value=person.voice;return;}stop();person.voice=select.value;select.dataset.voice=person.voice;save();showResume();};
     remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+person.name);
     remove.onclick=()=>{stop();book.cast=book.cast.filter(p=>p!==person);save();drawCast();showResume();};
     row.className='cast-row';row.append(name,select,remove);list.append(row);
@@ -413,6 +463,7 @@ function initVolume(){
     slider.setAttribute('aria-valuetext',level+'%');
     $('volumePercent').textContent=level+'%';
     if(previewAudio)previewAudio.volume=level/100;
+    if(testClip)testClip.volume=level/100;
     localWrite('volume',level);
   }
   audio.volume=initial/100;
@@ -420,6 +471,17 @@ function initVolume(){
   slider.oninput=()=>{audio.volume=Number(slider.value)/100;audio.muted=false;reflect();};
   reflect();
 }
+let testClip=null;
+$('testSound').onclick=async()=>{
+  if(audio.muted||audio.volume===0){$('soundStatus').textContent='Volume is zero. Raise Volume to test sound.';return;}
+  if(testClip){testClip.pause();testClip.onended();return;}
+  stopPreview();audio.pause();
+  const hz=24000,pcm=new Int16Array(hz*0.6);
+  for(let i=0;i<pcm.length;i++)pcm[i]=Math.round(5400*Math.sin(i*2*Math.PI*440/hz)*Math.min(1,i/240,(pcm.length-i)/480));
+  const src=URL.createObjectURL(wave([new Blob([pcm])],hz)),clip=new Audio(src);testClip=clip;clip.volume=audio.volume;
+  clip.onended=()=>{URL.revokeObjectURL(src);testClip=null;$('soundStatus').textContent='Sound test finished.';};
+  try{await clip.play();}catch{clip.onended();$('soundStatus').textContent='Could not play the sound. Check the device audio output.';}
+};
 setUpDownloads();
 initVolume();
 initAccessibility();

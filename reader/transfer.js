@@ -3,7 +3,11 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
   $('transfer').hidden=false;
   const note=message=>$('transferStatus').textContent=message;
   const bridge=window.ShelfFiles;
-  let busy=false;
+  let busy=false,pendingBackup=null;
+  const largeBackupBytes=32*1024*1024;
+  function allowLarge(){return confirm('This backup exceeds 32 MiB and needs extra memory to open. Continue reading it?');}
+  function dismissReview(){pendingBackup=null;$('backupReview').hidden=true;}
+  $('cancelRestore').onclick=()=>{dismissReview();note('Restore cancelled.');};
   function fileRequest(op,chunk){
     return new Promise((resolve,reject)=>{
       bridge.onmessage=event=>{
@@ -20,15 +24,21 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
     $('restoreShelf').hidden=false;$('importShelf').hidden=true;
     document.querySelector('label[for="importShelf"]').hidden=true;
     $('restoreShelf').onclick=async()=>{
-      if(busy)return;busy=true;
+      if(busy)return;busy=true;dismissReview();
       try{
         if('cancel' in await fileRequest('open')){note('Restore cancelled.');return;}
-        const chunks=[];
+        const chunks=[];let bytes=0,largeAllowed=false;
         for(;;){
           const part=await fileRequest('read');if('done' in part)break;
-          chunks.push(Uint8Array.from(atob(part.chunk),c=>c.charCodeAt(0)));
+          const chunk=Uint8Array.from(atob(part.chunk),c=>c.charCodeAt(0));
+          bytes+=chunk.length;
+          if(bytes>largeBackupBytes&&!largeAllowed){
+            if(!allowLarge()){await fileRequest('close');note('Restore cancelled.');return;}
+            largeAllowed=true;
+          }
+          chunks.push(chunk);
         }
-        await restoreFile(new Blob(chunks));
+        await previewFile(new Blob(chunks),largeAllowed);
       }catch(e){note(e.message);}finally{busy=false;}
     };
   }
@@ -36,12 +46,13 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
     if(busy)return;busy=true;
     try{
       checkpoint();
+      if(failures.size){note('Retry or copy the unsaved chapters before making a backup.');return;}
       const tx=db.transaction(['books','texts']);
       const texts=tx.objectStore('texts');
       const [library,keys,values]=await Promise.all([result(tx.objectStore('books').getAll()),result(texts.getAllKeys()),result(texts.getAll())]);
       const locations={};
-      for(const key of Object.keys(localStorage))if(key.startsWith('radio:'))locations[key]=localStorage.getItem(key);
-      const blob=new Blob([JSON.stringify({format:'story-radio-1',library,texts:Object.fromEntries(keys.map((k,i)=>[k,values[i]])),locations})],{type:'application/json'});
+      for(const key of Object.keys(localStorage))if(key.startsWith('radio:')&&!key.startsWith('radio:allowed-'))locations[key]=localStorage.getItem(key);
+      const blob=new Blob([JSON.stringify({format:'story-radio-1',library,texts:Object.fromEntries(keys.map((k,i)=>[k,backupContent(values[i])])),locations})],{type:'application/json'});
       if(bridge){
         if('cancel' in await fileRequest('create')){note('Backup cancelled.');return;}
         for(let start=0;start<blob.size;start+=49152){
@@ -57,13 +68,21 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
   };
   $('importShelf').onchange=async event=>{
     const file=event.target.files[0];if(!file)return;
-    try{await restoreFile(file);}finally{event.target.value='';}
+    if(busy)return;busy=true;dismissReview();
+    try{await previewFile(file,false);}finally{busy=false;event.target.value='';}
   };
-  async function restoreFile(file){
-    let tx;
+  function backupContent(value){
+    const {text,ranges=[]}=chapterContent(value);return {text,ranges};
+  }
+  function candidates(data,existing){
+    const used=new Set(existing.flatMap(b=>[b.id,...b.chapters.map(c=>c.id)]));
+    return data.library.filter(b=>!used.has(b.id)&&b.chapters.every(c=>!used.has(c.id)));
+  }
+  async function previewFile(file,largeAllowed){
     try{
+      if(file.size>largeBackupBytes&&!largeAllowed&&!allowLarge()){note('Restore cancelled.');return;}
       const data=JSON.parse(await file.text());
-      if(data.format!=='story-radio-1'||!Array.isArray(data.library)||!data.texts)throw Error();
+      if(data.format!=='story-radio-1'||!Array.isArray(data.library)||!data.texts||typeof data.texts!=='object'||Array.isArray(data.texts))throw Error();
       const ids=new Set();
       for(const b of data.library){
         if(typeof b.id!=='string'||typeof b.title!=='string'||!Array.isArray(b.chapters)||!b.chapters.length||ids.has(b.id))throw Error();
@@ -73,18 +92,31 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
         for(const c of b.chapters){
           if(typeof c.id!=='string'||typeof c.title!=='string'||ids.has(c.id))throw Error();
           ids.add(c.id);
-          const content=chapterContent(data.texts[c.id]);
+          const raw=Object.hasOwn(data.texts,c.id)?data.texts[c.id]:'';
+          if(typeof raw!=='string'&&(!raw||typeof raw.text!=='string'))throw Error();
+          const content=chapterContent(raw);
           if(typeof content.text!=='string'||(content.ranges && (!Array.isArray(content.ranges)||content.ranges.some(r=>!Number.isInteger(r.start)||!Number.isInteger(r.end)||r.start<0||r.start>=r.end||r.end>content.text.length||typeof r.name!=='string'))))throw Error();
         }
       }
-      tx=db.transaction(['books','texts','shelf'],'readwrite');
+      const existing=await result(db.transaction('books').objectStore('books').getAll());
+      const count=candidates(data,existing).length;
+      pendingBackup=data;$('backupReview').hidden=false;
+      $('backupCounts').textContent=count+' books to restore · '+(data.library.length-count)+' already on this device';
+      $('confirmRestore').disabled=!count;note('Backup checked. Review before restoring.');
+    }catch{dismissReview();note('Invalid Story Radio backup. No books were changed.');}
+  }
+  $('confirmRestore').onclick=async()=>{
+    if(!pendingBackup||busy)return;
+    busy=true;
+    const data=pendingBackup;dismissReview();
+    try{
+      const tx=db.transaction(['books','texts','shelf'],'readwrite');
       const existing=await result(tx.objectStore('books').getAll());
-      const used=new Set(existing.flatMap(b=>[b.id,...b.chapters.map(c=>c.id)]));
-      const added=data.library.filter(b=>!used.has(b.id)&&b.chapters.every(c=>!used.has(c.id)));
+      const added=candidates(data,existing);
       const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});
       for(const b of added){
         tx.objectStore('books').add(metadata(b));tx.objectStore('shelf').add({id:b.id,title:b.title});
-        for(const c of b.chapters)tx.objectStore('texts').put(chapterContent(data.texts[c.id]),c.id);
+        for(const c of b.chapters)tx.objectStore('texts').put(backupContent(Object.hasOwn(data.texts,c.id)?data.texts[c.id]:''),c.id);
       }
       await done;
       for(const b of added){
@@ -115,6 +147,6 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
         await selectBook(active?.id||added[0].id,active?selection.chapter:null);
       }
       note('Imported '+added.length+' books. Skipped '+(data.library.length-added.length)+' already on this device.');
-    }catch{note('Could not import this file. Choose a Story Radio bookshelf export.');}
-  }
+    }catch{note('Could not complete restore. Check device storage and try again.');}finally{busy=false;}
+  };
 }

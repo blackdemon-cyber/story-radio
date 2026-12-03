@@ -16,7 +16,18 @@ function postDevice(op,details={}){
   });
   return {promise,id};
 }
+function allowDeviceVoice(voice){
+  if(!voice.startsWith(prefix)||$('privateVoices').checked||localRead('allowed-'+voice,false))return true;
+  if(!confirm('Allow '+(names[voice]||voice)+' to receive the text it reads? Its provider controls how that text is processed. Choose Cancel to keep the text here.'))return false;
+  localWrite('allowed-'+voice,true);return true;
+}
+function effectiveVoice(voice){return $('privateVoices').checked && voice.startsWith(prefix)?'af_heart':voice;}
 function initDeviceSpeech(){
+  const control=$('privateVoices');
+  control.checked=localRead('privateVoices',false);
+  function explain(){$('privacyStatus').textContent=control.checked?'Device voice assignments use Heart while private listening is on.':'Device engines receive the passages they read.';}
+  control.onchange=()=>{stop();localWrite('privateVoices',control.checked);explain();showResume();void checkReady();};
+  explain();
   if(location.hostname!=='appassets.androidplatform.net')return;
   $('deviceVoices').hidden=false;
   if(!window.StorySpeech){$('engineStatus').textContent='Update Android System WebView to connect installed voices.';return;}
@@ -52,6 +63,7 @@ function createSpeechWorker(){
   let bundled,requestId,closed=false;
   const task={
     postMessage({voice,text}){
+      voice=effectiveVoice(voice);
       if(!voice.startsWith(prefix)){
         bundled ||= new Worker('voice-worker.js',{type:'module'});
         bundled.onmessage=e=>task.onmessage(e);bundled.onerror=e=>task.onerror(e);
@@ -59,6 +71,7 @@ function createSpeechWorker(){
       }
       (async()=>{
         if(!window.StorySpeech)throw Error('This voice requires the Android app.');
+        if(!allowDeviceVoice(voice))throw Error('Device voice permission declined.');
         const request=postDevice('render',{engine:voice.slice(prefix.length),text});requestId=request.id;
         const {wav}=await request.promise;
         const bytes=Uint8Array.from(atob(wav),c=>c.charCodeAt(0));

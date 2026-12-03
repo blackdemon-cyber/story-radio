@@ -140,10 +140,16 @@ const assert=require('node:assert/strict');
       connectDeviceSpeech();
     });
     await page.locator('#editTab').click();
+    page.once('dialog',dialog=>dialog.accept());
     await page.locator('#voice').selectOption('android:test.kokoro');
+    await page.locator('#privateVoices').check();
+    assert.ok(await page.evaluate(()=>spokenGroups().every(g=>!g[2].startsWith('android:'))));
+    await page.locator('#privateVoices').uncheck();
     await page.locator('#listenTab').click();
     await page.locator('#play').click();
     await page.waitForFunction(()=>document.querySelector('#audio').currentTime>0);
+    await page.locator('#testSound').click();
+    await page.locator('#soundStatus').filter({hasText:'Sound test finished'}).waitFor();
     // Exercise the Android file-picker message protocol against a fresh bookshelf.
     const fresh=await browser.newPage();let chunks=[],offset=0;
     await fresh.exposeFunction('fileOperation',({op,chunk})=>{
@@ -169,6 +175,13 @@ const assert=require('node:assert/strict');
     });
     await fresh.reload();await fresh.waitForFunction(()=>!$('play').disabled);
     await fresh.evaluate(()=>$('restoreShelf').click());
+    await fresh.waitForFunction(()=>$('backupCounts').textContent.startsWith('1 books to restore'));
+    assert.notEqual(await fresh.evaluate(()=>book.title),'Winter');
+    await fresh.evaluate(()=>$('cancelRestore').click());
+    assert.notEqual(await fresh.evaluate(()=>book.title),'Winter');
+    await fresh.evaluate(()=>$('restoreShelf').click());
+    await fresh.waitForFunction(()=>!$('backupReview').hidden);
+    await fresh.evaluate(()=>$('confirmRestore').click());
     await fresh.waitForFunction(()=>$('transferStatus').textContent.startsWith('Imported 1'));
     assert.deepEqual(await fresh.evaluate(()=>[book.title,book.image,book.narrator,book.cast[0].voice,chapter.text.length,chapter.ranges[0].name,savedSeconds(chapter.id)]),['Winter','data:image/png;base64,AA==','am_puck','bf_emma',82500,'Maya',123]);
     // A recording larger than the previous 16 MiB maximum plays after reopening.
@@ -184,6 +197,31 @@ const assert=require('node:assert/strict');
     await fresh.waitForFunction(()=>audio.currentTime>0 && audio.duration>360);
     await fresh.locator('#keepAudio').uncheck();
     await fresh.waitForFunction(async()=>await result(db.transaction('pieces').objectStore('pieces').count())===0);
+    await fresh.locator('#editTab').click();
+    await fresh.locator('#text').fill('A replacement draft.');
+    await fresh.waitForFunction(()=>writes.size===0);
+    await fresh.reload();
+    await fresh.waitForFunction(()=>!$('play').disabled);
+    await fresh.locator('#editTab').click();
+    fresh.once('dialog',dialog=>dialog.accept());
+    await fresh.locator('#restoreDraft').click();
+    assert.equal(await fresh.locator('#text').inputValue(),'A winter evening.');
+    await fresh.waitForFunction(()=>writes.size===0);
+    await fresh.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(...args){
+        if(this.name==='texts'){IDBObjectStore.prototype.put=put;this.transaction.abort();return;}
+        return put.apply(this,args);
+      };
+    });
+    await fresh.locator('#text').fill('Keep this unsaved paragraph.');
+    await fresh.locator('#unsaved').waitFor();
+    await fresh.locator('#title').fill('Winter edited');
+    await fresh.waitForFunction(()=>$('save').textContent==='Unsaved writing needs attention.');
+    assert.equal(await fresh.locator('#unsaved').isVisible(),true);
+    await fresh.getByRole('button',{name:'Retry save'}).click();
+    await fresh.locator('#unsaved').waitFor({state:'hidden'});
+    await fresh.reload();await fresh.waitForFunction(()=>$('text').value==='Keep this unsaved paragraph.');
     await fresh.close();
     console.log('Passed bookshelf persistence and continuous two-paragraph neural audio playback.');
   }finally{await browser.close();}
