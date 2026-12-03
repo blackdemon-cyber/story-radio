@@ -81,7 +81,19 @@ function save(target=book){
   if(index>=0)books[index]=summary;else books.push(summary);
   reportWrite(tx);
 }
+let preparationTimer;
+function backgroundPreparation(active){
+  if(!window.StoryPreparation)return;
+  StoryPreparation.onmessage=e=>{if(generating)$('hint').textContent=e.data;};
+  try{StoryPreparation.postMessage(active?'start':'stop');}catch{}
+}
+function endPreparation(){
+  clearInterval(preparationTimer);
+  $('preparation').hidden=true;
+  backgroundPreparation(false);
+}
 function stop(){
+  if(generating)endPreparation();
   stopPreview();activeRecording=null;activeSignature=null;
   checkpoint();
   playingChapter=null;
@@ -226,7 +238,7 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
   editingSession=true;refreshDraft();
   const shift=next.length-old.length;
   chapter.ranges=(chapter.ranges||[]).flatMap(r=>r.end<=start?[r]:r.start>=old.length-tail?[{...r,start:r.start+shift,end:r.end+shift}]:[]);
-  chapter.text=next;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
+  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -321,7 +333,7 @@ async function renderSpeech(line,voice,ticket){
     worker.postMessage({voice,text:line});
   });
   if(ticket!==sequence)return null;
-  const clip=makeSpeechClip(data);
+  const clip=data.pcm?{hz:data.hz,pcm:new Blob([data.pcm])}:makeSpeechClip(data);
   if(key)cacheSpeech(key,clip);
   return clip;
 }
@@ -351,11 +363,26 @@ async function read(){
     }catch{}
     if(ticket!==sequence)return;
     if(!recording){
-    let hz=0;
+    backgroundPreparation(true);
+    const started=performance.now(),total=groups.reduce((n,[line])=>n+line.length,0);
+    let completed=0,estimateAt=0,hz=0;
+    function progress(){
+      const seconds=Math.ceil((estimateAt-performance.now())/1000);
+      const left=!completed?'Estimating time…':seconds>0?'About '+clock(seconds)+' left':'Updating estimate…';
+      $('preparation').hidden=false;
+      $('preparation').textContent='Preparing '+chapter.title+' · '+Math.floor(100*completed/total)+'% · '+left;
+    }
+    status('Preparing '+chapter.title);
+    $('hint').textContent='Playback starts automatically';
+    progress();preparationTimer=setInterval(progress,1000);
     for(let i=0;i<groups.length;i++){
-      status('Preparing '+chapter.title+' · '+Math.floor(i*100/groups.length)+'%','Preparing '+chapter.title+'. Playback starts automatically.');$('hint').textContent='Playback starts automatically';
+
       const clip=await renderSpeech(groups[i][0],groups[i][2],ticket);
       if(ticket!==sequence)return;
+      completed+=groups[i][0].length;
+      const now=performance.now();
+      estimateAt=now+(now-started)*(total-completed)/completed;
+      progress();
       hz=clip.hz;parts.push(clip.pcm);
       if(i+1<groups.length)parts.push(new Blob([new Int16Array(Math.round(groups[i][1]*hz))]));
     }
@@ -374,7 +401,7 @@ async function read(){
     }
     $('hint').textContent='';status('Ready to play');
     const resumeTime=savedSeconds(chapter.id);
-    url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);generating=false;$('play').textContent='Play';
+    url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);endPreparation();generating=false;$('play').textContent='Play';
     await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
     if(ticket!==sequence)return;
     audio.currentTime=Math.min(resumeTime,Math.max(0,audio.duration-.1));playingChapter=chapter.id;
@@ -385,6 +412,7 @@ async function read(){
         if(await selectChapter(next.id))read();
       }
     };
+    if(previewWorker||previewAudio){status('Chapter ready. Tap Play after your preview.');return;}
     try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
   }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
 }

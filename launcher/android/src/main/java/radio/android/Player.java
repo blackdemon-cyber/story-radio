@@ -48,6 +48,15 @@ public final class Player extends Activity {
             }
         });
         if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
+            androidx.webkit.WebViewCompat.addWebMessageListener(web,"StoryPreparation",java.util.Collections.singleton("https://appassets.androidplatform.net"),
+                (view,message,origin,mainFrame,reply)->{
+                    if(!mainFrame)return;
+                    Intent job=new Intent(this,PreparationService.class);
+                    if("start".equals(message.getData())){
+                        try{startForegroundService(job);}
+                        catch(IllegalStateException e){reply.postMessage("Keep Story Radio open to finish preparing this chapter.");}
+                    }else if("stop".equals(message.getData()))stopService(job);
+                });
             files=new BookshelfFiles(this,io);
             androidx.webkit.WebViewCompat.addWebMessageListener(web,"ShelfFiles",java.util.Collections.singleton("https://appassets.androidplatform.net"),
                 (view,message,origin,mainFrame,reply)->{if(mainFrame)files.receive(message.getData(),reply);});
@@ -116,5 +125,5 @@ public final class Player extends Activity {
             files.result(request,result==RESULT_OK&&data!=null?data.getData():null);
     }
     @Override public void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('storyradio-resume'))",null);}
-    @Override public void onDestroy(){if(speech!=null)speech.close();if(files!=null)files.close();web.destroy();io.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){stopService(new Intent(this,PreparationService.class));if(speech!=null)speech.close();if(files!=null)files.close();web.destroy();io.shutdown();super.onDestroy();}
 }

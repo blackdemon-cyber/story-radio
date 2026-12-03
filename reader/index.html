@@ -3,6 +3,7 @@
 <section class="hero" aria-labelledby="continue-title"><div id="cover" aria-hidden="true"></div><div><h2 id="continue-title">Continue listening</h2><p id="lastBook"></p><button id="resume">Open editor</button></div></section>
 <div class="library"><label for="books">Bookshelf</label><div class="shelf"><select id="books"></select><button id="newBook">New book</button></div></div>
 <nav class="views" aria-label="Reader view"><button id="listenTab" aria-pressed="true" aria-controls="listen">Listen</button><button id="editTab" aria-pressed="false" aria-controls="edit">Edit</button></nav>
+<p id="preparation" hidden></p>
 <section id="listen" class="panel" aria-label="Listen"><div class="dock"><label for="chapters">Jump to chapter</label><select id="chapters"></select><audio id="audio" controls playsinline aria-label="Chapter timeline"></audio>
 <div class="transport"><button id="back">Back 15s</button><button id="play">Play</button><button id="next">Forward 15s</button></div></div><p id="status">Ready to listen</p><p id="hint"></p><p id="place">Beginning of chapter</p>
 <div class="mix"><div class="volume-control"><label for="volume">Volume <span id="volumePercent" aria-hidden="true">100%</span></label><input id="volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%"></div><div><label for="speed">Reading speed</label><select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>

@@ -79,9 +79,9 @@ function sampleVoice(narrator=false){
   const text=narrator?'Welcome to Story Radio. This is your narrator.':$('line').selectedOptions[0]?.textContent.slice(0,160);
   if(!person||!text){status.textContent='Add chapter text and a character first.';return;}
   if(audio.muted||audio.volume===0){status.textContent='Volume is at zero. Raise Volume in Listen and try again.';return;}
-  if(generating)stop();else audio.pause();
+  if(!generating)audio.pause();
   activePreviewButton=button;
-  const task=createSpeechWorker();previewWorker=task;
+  const task=createSpeechWorker(true);previewWorker=task;
   button.textContent='Stop preview';status.textContent='Preparing voice preview…';
   function failed(){if(previewWorker!==task && !previewAudio)return;stopPreview();status.textContent='Preview unavailable. Try again.';}
   task.onerror=failed;

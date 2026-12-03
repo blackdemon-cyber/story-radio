@@ -248,6 +248,27 @@ const assert=require('node:assert/strict');
     await fresh.locator('#unsaved').waitFor({state:'hidden'});
     await fresh.reload();await fresh.waitForFunction(()=>$('text').value==='Keep this unsaved paragraph.');
     await fresh.close();
+    await page.evaluate(async()=>{
+      startBook();view(true);$('text').value='One fresh paragraph.\n\nAnother short paragraph.\n\nThe last paragraph.';$('text').oninput();
+      const original=openSpeechEngine;
+      const order=[];
+      openSpeechEngine=()=>({
+        terminate(){},postMessage({text}){
+          order.push(text);
+          setTimeout(()=>this.onmessage({data:{samples:new Float32Array(2400).fill(.2),hz:24000}}),150);
+        }
+      });
+      engine?.terminate();engine=null;
+      try{
+        view(false);const reading=read();
+        while(!running)await new Promise(r=>setTimeout(r,10));
+        view(true);sampleVoice(true);
+        if(!generating||$('preparation').hidden)throw Error('Preview cancelled preparation');
+        await reading;
+        if(order.length!==4||!order[1].startsWith('Welcome')||!url||!$('preparation').hidden)
+          throw Error('Preview queue or chapter completion failed: '+JSON.stringify(order));
+      }finally{stop();engine?.terminate();engine=null;openSpeechEngine=original;}
+    });
     const timings=await page.evaluate(async()=>{
       stop();
       const line='The lantern lit the path.';
@@ -264,3 +285,4 @@ const assert=require('node:assert/strict');
     console.log('Passed bookshelf persistence and continuous two-paragraph neural audio playback.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
+
