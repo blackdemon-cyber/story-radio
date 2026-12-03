@@ -144,6 +144,47 @@ const assert=require('node:assert/strict');
     await page.locator('#listenTab').click();
     await page.locator('#play').click();
     await page.waitForFunction(()=>document.querySelector('#audio').currentTime>0);
+    // Exercise the Android file-picker message protocol against a fresh bookshelf.
+    const fresh=await browser.newPage();let chunks=[],offset=0;
+    await fresh.exposeFunction('fileOperation',({op,chunk})=>{
+      if(op==='create')chunks=[];
+      if(op==='open')offset=0;
+      if(op==='write')chunks.push(chunk);
+      if(op==='read')return offset<chunks.length?{chunk:chunks[offset++]}:{done:''};
+      return {ok:''};
+    });
+    await fresh.addInitScript(()=>{window.ShelfFiles={postMessage(raw){window.fileOperation(JSON.parse(raw)).then(reply=>this.onmessage({data:JSON.stringify(reply)}));}};});
+    await fresh.goto('http://127.0.0.1:8000');
+    await fresh.waitForFunction(()=>!document.getElementById('play').disabled);
+    await fresh.evaluate(()=>{
+      book.title='Winter';book.image='data:image/png;base64,AA==';book.cast=[{name:'Maya',voice:'bf_emma'}];
+      book.narrator='am_puck';chapter.text='Snow fell. '.repeat(7500);chapter.ranges=[{start:0,end:4,name:'Maya'}];
+      save();saveText();localWrite('time-'+chapter.id,123);
+      $('exportShelf').click();
+    });
+    await fresh.waitForFunction(()=>$('transferStatus').textContent.startsWith('Backup saved'));
+    assert.ok(chunks.length>1);
+    await fresh.evaluate(async()=>{
+      db.close();await result(indexedDB.deleteDatabase('story-radio-native'));localStorage.clear();
+    });
+    await fresh.reload();await fresh.waitForFunction(()=>!$('play').disabled);
+    await fresh.evaluate(()=>$('restoreShelf').click());
+    await fresh.waitForFunction(()=>$('transferStatus').textContent.startsWith('Imported 1'));
+    assert.deepEqual(await fresh.evaluate(()=>[book.title,book.image,book.narrator,book.cast[0].voice,chapter.text.length,chapter.ranges[0].name,savedSeconds(chapter.id)]),['Winter','data:image/png;base64,AA==','am_puck','bf_emma',82500,'Maya',123]);
+    // A recording larger than the previous 16 MiB maximum plays after reopening.
+    await fresh.evaluate(async()=>{
+      chapter.text='A winter evening.';chapter.ranges=[];saveText();localWrite('time-'+chapter.id,0);
+      $('keepAudio').click();
+      createSpeechWorker=()=>({postMessage(){this.onmessage({data:{samples:new Float32Array(9*1024*1024).fill(.025),hz:24000}});},terminate(){}});
+      await read();audio.pause();
+    });
+    await fresh.waitForFunction(()=>$('offlineStatus').textContent.includes('18.0 MiB'));
+    await fresh.reload();await fresh.waitForFunction(()=>$('status').textContent==='Ready to play');
+    await fresh.evaluate(async()=>{createSpeechWorker=()=>{throw Error('Unexpected synthesis');};await read();});
+    await fresh.waitForFunction(()=>audio.currentTime>0 && audio.duration>360);
+    await fresh.locator('#keepAudio').uncheck();
+    await fresh.waitForFunction(async()=>await result(db.transaction('pieces').objectStore('pieces').count())===0);
+    await fresh.close();
     console.log('Passed bookshelf persistence and continuous two-paragraph neural audio playback.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

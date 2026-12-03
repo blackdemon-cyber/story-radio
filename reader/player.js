@@ -38,7 +38,7 @@ function save(target=book){
   reportWrite(tx);
 }
 function stop(){
-  stopPreview();
+  stopPreview();activeRecording=null;activeSignature=null;
   checkpoint();
   playingChapter=null;
   sequence++;probe++;generating=false;$('hint').textContent='';
@@ -103,7 +103,7 @@ function show(){
   $('speed').value=book.speed||'1';
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
-  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;drawCast();applyPrefs();refreshSentences(); showResume();if(!$('listen').hidden)void checkReady();
+  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
 }
 async function selectBook(id,preferred){
   const token=++switching;
@@ -128,8 +128,10 @@ function startBook(){
   book=newBook();chapter=book.chapters[0];save();show();
 }
 async function init(){
-  const req=indexedDB.open('story-radio-native',2);
+  const req=indexedDB.open('story-radio-native',3);
   req.onupgradeneeded=event=>{
+    req.result.createObjectStore('downloads');req.result.createObjectStore('pieces');
+    if(event.oldVersion>=2)return;
     const tx=req.transaction;
     const records=event.oldVersion ? tx.objectStore('books') : req.result.createObjectStore('books',{keyPath:'id'});
     const shelf=req.result.createObjectStore('shelf',{keyPath:'id'});
@@ -206,9 +208,9 @@ function wave(parts,hz){
 function spokenGroups(){
   return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges);
 }
-async function recordingHash(groups){
+async function recordingHash(groups,allowDevice=false){
     // Engine-owned speaker settings can change without exposing a voice ID.
-    if(groups.some(group=>group[2].startsWith('android:')))return null;
+    if(!allowDevice && groups.some(group=>group[2].startsWith('android:')))return null;
     const signature=JSON.stringify(groups);
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
 }
@@ -216,6 +218,12 @@ async function checkReady(){
   if(!chapter||generating||url||!chapter.text.trim())return;
   const token=++probe;
   try{
+    if(offlineAndroid && localRead('keep-'+chapter.id,false)){
+      const id=chapter.id,signature=await recordingHash(spokenGroups(),true);
+      const entry=await result(db.transaction('downloads').objectStore('downloads').get(id));
+      if(token!==probe)return;
+      if(entry?.signature===signature){status('Ready to play');return;}
+    }
     const store=db.transaction('recordings').objectStore('recordings');
     let cached=await result(store.get('hash'));
     if(token!==probe)return;
@@ -238,13 +246,18 @@ async function read(){
   if(!groups.length){status('Add a spoken line to this chapter.');return;}
   generating=true;$('play').textContent='Cancel preparation';
   try{
-    const hash=await recordingHash(groups);
+    const id=chapter.id,hash=await recordingHash(groups);
+    const signature=offlineAndroid?(hash||await recordingHash(groups,true)):null;
     // A single replaceable recording bounds persistent audio storage across tabs.
-    let recording;
+    let recording,alreadyKept=false;
     try{
-      const recent=await result(db.transaction('recordings').objectStore('recordings').get('recent'));
-      if(hash && recent?.hash===hash)recording=recent.audio;
+      if(offlineAndroid&&localRead('keep-'+id,false)){recording=await getDownload(id,signature);alreadyKept=!!recording;}
+      if(!recording && hash){
+        const recent=await result(db.transaction('recordings').objectStore('recordings').get('recent'));
+        if(recent?.hash===hash)recording=recent.audio;
+      }
     }catch{}
+    if(ticket!==sequence)return;
     if(ticket!==sequence)return;
     if(!recording){
     worker ||= createSpeechWorker();let hz=0;
@@ -263,11 +276,15 @@ async function read(){
     recording=wave(parts,hz);
     worker.terminate();worker=null;
     parts.length=0;
-    if(hash && recording.size<=16*1024*1024){
+    if(hash && !(offlineAndroid && localRead('keep-'+id,false)) && recording.size<=16*1024*1024){
       const tx=db.transaction('recordings','readwrite');
       tx.objectStore('recordings').put({hash,audio:recording},'recent');tx.objectStore('recordings').put(hash,'hash');
       tx.onerror=event=>event.preventDefault();
     }
+    }
+    if(offlineAndroid){
+      activeRecording=recording;activeSignature=signature;
+      if(!alreadyKept && localRead('keep-'+id,false))void keepRecording(id,recording,signature);
     }
     $('hint').textContent='';status('Ready to play');
     const resumeTime=savedSeconds(chapter.id);
@@ -403,6 +420,7 @@ function initVolume(){
   slider.oninput=()=>{audio.volume=Number(slider.value)/100;audio.muted=false;reflect();};
   reflect();
 }
+setUpDownloads();
 initVolume();
 initAccessibility();
 initDeviceSpeech();

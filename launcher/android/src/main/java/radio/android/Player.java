@@ -16,6 +16,7 @@ public final class Player extends Activity {
     private Button update;
     private WebView web;
     private DeviceSpeech speech;
+    private BookshelfFiles files;
     private final java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor();
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -42,6 +43,9 @@ public final class Player extends Activity {
             }
         });
         if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)){
+            files=new BookshelfFiles(this,io);
+            androidx.webkit.WebViewCompat.addWebMessageListener(web,"ShelfFiles",java.util.Collections.singleton("https://appassets.androidplatform.net"),
+                (view,message,origin,mainFrame,reply)->{if(mainFrame)files.receive(message.getData(),reply);});
             speech=new DeviceSpeech(this);
             androidx.webkit.WebViewCompat.addWebMessageListener(web,"StorySpeech",java.util.Collections.singleton("https://appassets.androidplatform.net"),
                 (view,message,origin,mainFrame,reply)->{if(mainFrame)speech.receive(message.getData(),reply);});
@@ -54,7 +58,7 @@ public final class Player extends Activity {
         update.setEnabled(false);
         io.execute(()->{
             try{
-                JSONObject asset=Updates.check("Story-Radio-Android.apk");
+                JSONObject asset=Updates.check(getPackageName().endsWith(".preview")?"Story-Radio-Android-preview.apk":"Story-Radio-Android.apk");
                 if(asset==null){notice("You have the latest version.");return;}
                 runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setMessage("Download version "+asset.optString("version")+"?")
                     .setPositiveButton("Download",(d,w)->download(asset)).setNegativeButton("Cancel",null).show();});
@@ -66,6 +70,13 @@ public final class Player extends Activity {
         io.execute(()->{
             try{
                 File apk=Updates.download(asset,new File(getCacheDir(),"updates"));
+                if(!compatible(apk)){
+                    runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setTitle("Back up before changing installations")
+                        .setMessage("This installer cannot update your current copy in place. Your books are still here. Keep your current app installed while you make a bookshelf backup.")
+                        .setPositiveButton("Back up my books",(d,w)->web.evaluateJavascript("document.getElementById('transfer').open=true;document.getElementById('exportShelf').click()",null))
+                        .setNegativeButton("Keep current app",null).show();});
+                    return;
+                }
                 Uri uri=FileProvider.getUriForFile(this,getPackageName()+".updates",apk);
                 runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setMessage("Installer verified. Install the update?")
                     .setPositiveButton("Install",(d,w)->{
@@ -75,6 +86,30 @@ public final class Player extends Activity {
             }catch(Exception e){notice(e.getMessage());}finally{runOnUiThread(()->update.setEnabled(true));}
         });
     }
+    @SuppressWarnings("deprecation")
+    private boolean compatible(File apk) throws Exception {
+        android.content.pm.PackageManager pm=getPackageManager();
+        boolean modern=android.os.Build.VERSION.SDK_INT>=28;
+        int flags=modern?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES:android.content.pm.PackageManager.GET_SIGNATURES;
+        android.content.pm.PackageInfo next=pm.getPackageArchiveInfo(apk.getPath(),flags), current=pm.getPackageInfo(getPackageName(),flags);
+        if(next==null||!getPackageName().equals(next.packageName))return false;
+        if(modern){
+            if(next.getLongVersionCode()<=current.getLongVersionCode()||current.signingInfo==null||next.signingInfo==null)return false;
+            android.content.pm.Signature[] old=current.signingInfo.getApkContentsSigners(), fresh=next.signingInfo.getApkContentsSigners();
+            if(sameSigners(old,fresh))return true;
+            android.content.pm.Signature[] history=next.signingInfo.getSigningCertificateHistory();
+            return old.length==1&&fresh.length==1&&history!=null&&java.util.Arrays.asList(history).contains(old[0]);
+        }
+        return next.versionCode>current.versionCode&&sameSigners(current.signatures,next.signatures);
+    }
+    private static boolean sameSigners(android.content.pm.Signature[] a,android.content.pm.Signature[] b){
+        return a!=null&&b!=null&&a.length>0&&a.length==b.length&&new java.util.HashSet<>(java.util.Arrays.asList(a)).equals(new java.util.HashSet<>(java.util.Arrays.asList(b)));
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(files!=null&&(request==BookshelfFiles.CREATE||request==BookshelfFiles.OPEN))
+            files.result(request,result==RESULT_OK&&data!=null?data.getData():null);
+    }
     @Override public void onResume(){super.onResume();if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('storyradio-resume'))",null);}
-    @Override public void onDestroy(){if(speech!=null)speech.close();web.destroy();io.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){if(speech!=null)speech.close();if(files!=null)files.close();web.destroy();io.shutdown();super.onDestroy();}
 }
