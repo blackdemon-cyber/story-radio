@@ -175,7 +175,7 @@ const assert=require('node:assert/strict');
     });
     await fresh.reload();await fresh.waitForFunction(()=>!$('play').disabled);
     await fresh.evaluate(()=>$('restoreShelf').click());
-    await fresh.waitForFunction(()=>$('backupCounts').textContent.startsWith('1 books to restore'));
+    await fresh.waitForFunction(()=>$('backupCounts').textContent.startsWith('1 book to restore'));
     assert.notEqual(await fresh.evaluate(()=>book.title),'Winter');
     await fresh.evaluate(()=>$('cancelRestore').click());
     assert.notEqual(await fresh.evaluate(()=>book.title),'Winter');
@@ -184,6 +184,16 @@ const assert=require('node:assert/strict');
     await fresh.evaluate(()=>$('confirmRestore').click());
     await fresh.waitForFunction(()=>$('transferStatus').textContent.startsWith('Imported 1'));
     assert.deepEqual(await fresh.evaluate(()=>[book.title,book.image,book.narrator,book.cast[0].voice,chapter.text.length,chapter.ranges[0].name,savedSeconds(chapter.id)]),['Winter','data:image/png;base64,AA==','am_puck','bf_emma',82500,'Maya',123]);
+    await fresh.evaluate(()=>$('restoreShelf').click());
+    await fresh.waitForFunction(()=>$('backupCounts').textContent.startsWith('0 books to restore · 1 already'));
+    assert.equal(await fresh.locator('#confirmRestore').isDisabled(),true);
+    await fresh.evaluate(()=>$('cancelRestore').click());
+    fresh.once('dialog',dialog=>dialog.dismiss());
+    await fresh.evaluate(()=>{
+      const fake={size:33*1024*1024,text(){throw Error('Oversize backup read before approval');}};
+      return $('importShelf').onchange({target:{files:[fake]}});
+    });
+    assert.equal(await fresh.locator('#transferStatus').textContent(),'Restore cancelled.');
     // A recording larger than the previous 16 MiB maximum plays after reopening.
     await fresh.evaluate(async()=>{
       chapter.text='A winter evening.';chapter.ranges=[];saveText();localWrite('time-'+chapter.id,0);

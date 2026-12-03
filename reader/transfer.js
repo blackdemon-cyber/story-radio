@@ -101,7 +101,7 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
       const existing=await result(db.transaction('books').objectStore('books').getAll());
       const count=candidates(data,existing).length;
       pendingBackup=data;$('backupReview').hidden=false;
-      $('backupCounts').textContent=count+' books to restore · '+(data.library.length-count)+' already on this device';
+      $('backupCounts').textContent=count+(count===1?' book':' books')+' to restore · '+(data.library.length-count)+' already on this device';
       $('confirmRestore').disabled=!count;note('Backup checked. Review before restoring.');
     }catch{dismissReview();note('Invalid Story Radio backup. No books were changed.');}
   }
@@ -146,7 +146,7 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
         const active=added.find(b=>b.id===selection.book);
         await selectBook(active?.id||added[0].id,active?selection.chapter:null);
       }
-      note('Imported '+added.length+' books. Skipped '+(data.library.length-added.length)+' already on this device.');
+      note('Imported '+added.length+(added.length===1?' book. Skipped ':' books. Skipped ')+(data.library.length-added.length)+' already on this device.');
     }catch{note('Could not complete restore. Check device storage and try again.');}finally{busy=false;}
   };
 }
