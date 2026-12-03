@@ -1,8 +1,8 @@
 {
-  "version": "1.10.0",
+  "version": "1.11.0",
   "changes": [
-    "Chapter preparation continues while you open Edit or preview a voice. Android can continue while you switch apps or lock the screen. Keep Story Radio open in the background.",
-    "See progress and an estimated time remaining in Listen and Edit. The estimate adjusts as passages finish.",
-    "Previews and chapters share a warm narration engine, and higher-capacity devices can use up to four processing threads for bundled speech."
+    "Desktop updates download from GitHub and close the reader after handing the verified installer to the system. Reopen Story Radio from its usual icon after installation.",
+    "Mac updates use a package installer for the Applications folder. Disk images remain available for earlier versions.",
+    "Updates check for pending bookshelf saves before handing off installation. Android downloads require a permanent publisher signing key."
   ]
 }

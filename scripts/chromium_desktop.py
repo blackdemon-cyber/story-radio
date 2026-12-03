@@ -27,6 +27,10 @@ def build(root, version, verify):
     subprocess.run(['npm','install','--no-audit','--no-fund'],cwd=folder,check=True)
     subprocess.run(['npx','--no-install','electron-builder','--publish','never'],cwd=folder,check=True)
     shutil.copy2(folder/'dist'/filename, root/'out'/filename)
+    if mac:
+        bundle=next((folder/'dist').glob('mac*/Story Radio.app'))
+        installer=root/'out'/f'Story-Radio-macOS-{arch}.pkg'
+        subprocess.run(['productbuild','--component',str(bundle),'/Applications',str(installer)],check=True)
     if verify:
         if mac:
             binary=next((folder/'dist').glob('mac*/Story Radio.app/Contents/MacOS/Story Radio'))

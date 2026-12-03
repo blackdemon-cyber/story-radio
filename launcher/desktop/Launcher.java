@@ -52,7 +52,7 @@ public final class Launcher {
     private static void item(Menu menu,String title,Runnable action){
         MenuItem entry=new MenuItem(menu,SWT.PUSH);entry.setText(title);entry.addListener(SWT.Selection,e->action.run());
     }
-    private static void update(Shell shell,Display display,MenuItem button){
+    private static void update(Shell shell,Display display,MenuItem button,Browser reader){
         button.setEnabled(false);
         Thread thread=new Thread(()->{
             try{
@@ -63,7 +63,12 @@ public final class Launcher {
                 if(!yes[0])return;
                 File file=Updates.download(asset,new File(System.getProperty("user.home"),"Downloads/Story Radio"));
                 display.asyncExec(()->{
-                    if(message(shell,"Installer verified. Open it now?",SWT.YES|SWT.NO)==SWT.YES && org.eclipse.swt.program.Program.launch(file.getAbsolutePath()))shell.close();
+                    if(message(shell,"Close Story Radio and update? Chapter preparation will stop. Follow the installer, then reopen Story Radio from its usual icon.",SWT.YES|SWT.NO)!=SWT.YES)return;
+                    if(!Boolean.TRUE.equals(reader.evaluate("return typeof readyForUpdate === 'function' && readyForUpdate();"))){
+                        message(shell,"Finish saving your bookshelf, then try again.",SWT.OK);return;
+                    }
+                    if(org.eclipse.swt.program.Program.launch(file.getAbsolutePath()))shell.close();
+                    else message(shell,"Windows could not open the downloaded installer: "+file.getAbsolutePath(),SWT.OK);
                 });
             }catch(Exception err){if(!display.isDisposed())display.asyncExec(()->message(shell,err.toString(),SWT.OK));}
             finally{if(!display.isDisposed())display.asyncExec(()->{if(!button.isDisposed())button.setEnabled(true);});}
@@ -126,9 +131,10 @@ public final class Launcher {
             Menu bar=new Menu(shell,SWT.BAR);shell.setMenuBar(bar);
             MenuItem root=new MenuItem(bar,SWT.CASCADE);root.setText("Story Radio");
             Menu menu=new Menu(shell,SWT.DROP_DOWN);root.setMenu(menu);
-            MenuItem check=new MenuItem(menu,SWT.PUSH);check.setText("Check for updates");check.addListener(SWT.Selection,e->update(shell,display,check));
+            MenuItem check=new MenuItem(menu,SWT.PUSH);check.setText("Check for updates");
             item(menu,"Open previous browser bookshelf",()->external(shell,BASE));
             Browser reader=new Browser(shell,SWT.getPlatform().equals("win32")?SWT.EDGE:SWT.NONE);
+            check.addListener(SWT.Selection,e->update(shell,display,check,reader));
             reader.addLocationListener(new LocationAdapter(){
                 public void changing(LocationEvent e){
                     if(e.location.startsWith(BASE)||e.location.equals("about:blank"))return;
