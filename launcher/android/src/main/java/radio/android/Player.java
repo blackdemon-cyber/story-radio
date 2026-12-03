@@ -29,7 +29,12 @@ public final class Player extends Activity {
         web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient(){
-            public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){WebResourceResponse response=loader.shouldInterceptRequest(r.getUrl()); String path=r.getUrl().getPath(); if(response!=null && path!=null){if(path.endsWith(".mjs")||path.endsWith(".js"))response.setMimeType("text/javascript"); if(path.endsWith(".wasm")) response.setMimeType("application/wasm");}return response;}
+            public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){WebResourceResponse response=loader.shouldInterceptRequest(r.getUrl()); String path=r.getUrl().getPath(); if(response!=null && path!=null){
+                    java.util.Map<String,String> headers=new java.util.HashMap<>();
+                    if(response.getResponseHeaders()!=null)headers.putAll(response.getResponseHeaders());
+                    headers.put("Cross-Origin-Opener-Policy","same-origin");headers.put("Cross-Origin-Embedder-Policy","require-corp");
+                    response.setResponseHeaders(headers);if(path.endsWith(".css"))response.setMimeType("text/css");
+                    if(path.endsWith(".mjs")||path.endsWith(".js"))response.setMimeType("text/javascript"); if(path.endsWith(".wasm")) response.setMimeType("application/wasm");}return response;}
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 if(r.isForMainFrame() && r.hasGesture()){
                     Uri uri=r.getUrl();

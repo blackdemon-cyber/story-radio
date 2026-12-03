@@ -234,11 +234,12 @@ $('photo').onchange=async e=>{
   c.width=Math.max(1,Math.round(pic.width*k));c.height=Math.max(1,Math.round(pic.height*k));c.getContext('2d').drawImage(pic,0,0,c.width,c.height);pic.close();
   target.image=c.toDataURL('image/jpeg',.82);if(target===book)cover();save(target);
 };
+const sentenceSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('en',{granularity:'sentence'}):null;
 function units(text){
   const result=[];
   for(const p of text.trim().split(/\n\s*\n/u)){
     let group='';
-    const sentences=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(p),s=>s.segment):[p];
+    const sentences=sentenceSegmenter?Array.from(sentenceSegmenter.segment(p),s=>s.segment):[p];
     for(let s of sentences){
       if(group.length+s.length>320 && group.trim()){result.push([group.trim(),.24]);group='';}
       while(s.length>320){
@@ -283,6 +284,47 @@ async function checkReady(){
     if(token===probe && cached===hash)status('Ready to play');
   }catch{}
 }
+// Keep a small session-only cache of bundled speech. Paragraph pauses are
+// applied separately so identical words can be reused in different positions.
+const recentSpeech=new Map();
+let recentSpeechBytes=0;
+function cacheSpeech(key,clip){
+  const limit=6*1024*1024,cost=clip.pcm.size+key.length*2+128;
+  if(cost>limit)return;
+  while(recentSpeechBytes+cost>limit || recentSpeech.size>=128){
+    const oldest=recentSpeech.keys().next().value;
+    recentSpeechBytes-=recentSpeech.get(oldest).cost;recentSpeech.delete(oldest);
+  }
+  recentSpeech.set(key,{...clip,cost});recentSpeechBytes+=cost;
+}
+function makeSpeechClip(data){
+  const samples=data.samples,pcm=new Int16Array(samples.length);
+  let first=samples.length,last=0;
+  for(let i=0;i<samples.length;i++){
+    const value=Math.round(32767*Math.max(-1,Math.min(1,samples[i])));
+    pcm[i]=value;
+    if(Math.abs(value)>=16){if(i<first)first=i;last=i+1;}
+  }
+  if(first===samples.length)last=first;
+  return {hz:data.hz,pcm:new Blob([pcm.subarray(Math.max(0,first-300),Math.min(pcm.length,last+300))])};
+}
+async function renderSpeech(line,voice,ticket){
+  const key=voice.startsWith('android:')?null:JSON.stringify([voice,line]);
+  if(key && recentSpeech.has(key)){
+    const clip=recentSpeech.get(key);recentSpeech.delete(key);recentSpeech.set(key,clip);
+    return clip;
+  }
+  worker ||= createSpeechWorker();
+  const data=await new Promise((ok,no)=>{
+    worker.onmessage=e=>e.data.error?no(Error(e.data.error)):ok(e.data);
+    worker.onerror=e=>no(Error(e.message||'Voice engine failed'));
+    worker.postMessage({voice,text:line});
+  });
+  if(ticket!==sequence)return null;
+  const clip=makeSpeechClip(data);
+  if(key)cacheSpeech(key,clip);
+  return clip;
+}
 async function read(){
   stopPreview();
   if(!chapter?.text.trim()){status('Paste or write a chapter first.');return;}
@@ -308,23 +350,17 @@ async function read(){
       }
     }catch{}
     if(ticket!==sequence)return;
-    if(ticket!==sequence)return;
     if(!recording){
-    worker ||= createSpeechWorker();let hz=0;
+    let hz=0;
     for(let i=0;i<groups.length;i++){
       status('Preparing '+chapter.title+' · '+Math.floor(i*100/groups.length)+'%','Preparing '+chapter.title+'. Playback starts automatically.');$('hint').textContent='Playback starts automatically';
-      const data=await new Promise((ok,no)=>{
-        worker.onmessage=e=>e.data.error?no(Error(e.data.error)):ok(e.data);
-        worker.onerror=e=>no(Error(e.message||'Voice engine failed'));
-        worker.postMessage({voice:groups[i][2],text:groups[i][0]});
-      });
+      const clip=await renderSpeech(groups[i][0],groups[i][2],ticket);
       if(ticket!==sequence)return;
-      hz=data.hz;const pcm=Int16Array.from(data.samples,x=>Math.round(32767*Math.max(-1,Math.min(1,x))));
-      let first=0,last=pcm.length;while(first<last && Math.abs(pcm[first])<16)first++;while(last>first && Math.abs(pcm[last-1])<16)last--;
-      parts.push(new Blob([pcm.subarray(Math.max(0,first-300),Math.min(pcm.length,last+300)),new Int16Array(i+1<groups.length?Math.round(groups[i][1]*hz):0)]));
+      hz=clip.hz;parts.push(clip.pcm);
+      if(i+1<groups.length)parts.push(new Blob([new Int16Array(Math.round(groups[i][1]*hz))]));
     }
     recording=wave(parts,hz);
-    worker.terminate();worker=null;
+    worker?.terminate();worker=null;
     parts.length=0;
     if(hash && !(offlineAndroid && localRead('keep-'+id,false)) && recording.size<=16*1024*1024){
       const tx=db.transaction('recordings','readwrite');

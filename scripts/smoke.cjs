@@ -4,6 +4,10 @@ const assert=require('node:assert/strict');
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
   try{
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    async function expand(id){
+      const group=page.locator('#'+id);
+      if(!await group.evaluate(el=>el.open))await group.locator(':scope > summary').click();
+    }
     page.on('pageerror',e=>console.error(e.message));
     const external=[];
     await page.route('**/*',route=>{
@@ -51,6 +55,12 @@ const assert=require('node:assert/strict');
     await volume.press('ArrowLeft');
     assert.equal(await volume.getAttribute('aria-valuetext'),'99%');
     assert.equal(await page.locator('#audio').evaluate(a=>a.volume),0.99);
+    for(const width of [320,390,1024]){
+      await page.setViewportSize({width,height:820});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.ok(await page.locator('#play').isVisible());
+    }
+    await page.setViewportSize({width:390,height:844});
     const report=page.getByRole('link',{name:'Report a problem'});
     assert.equal(await report.getAttribute('href'),'https://github.com/blackdemon-cyber/story-radio/issues/new?template=bug-report.yml');
     assert.equal(await report.getAttribute('target'),'_blank');
@@ -60,6 +70,7 @@ const assert=require('node:assert/strict');
     await page.locator('#speed').selectOption('1.25');
     await page.locator('#editTab').click();
     await page.locator('#add').click();
+    await expand('voiceSettings');
     await page.locator('#character').fill('Maya');
     await page.locator('#add-character').click();
     await page.getByLabel('Voice for Maya').selectOption('bf_emma');
@@ -91,6 +102,7 @@ const assert=require('node:assert/strict');
     await page.waitForFunction(()=>document.querySelector('#audio').currentSrc.startsWith('blob:') || document.querySelector('#status').textContent.startsWith('Narration unavailable'),{},{timeout:180000});
     assert.ok(!(await page.locator('#status').textContent()).startsWith('Narration unavailable'),await page.locator('#status').textContent());
     await page.waitForFunction(()=>document.querySelector('#audio').currentTime>1);
+    await expand('playbackOptions');
     await page.locator('#bookmark').click();
     const saved=await page.locator('#audio').evaluate(a=>a.currentTime);
     await page.locator('#restart').click();
@@ -101,6 +113,7 @@ const assert=require('node:assert/strict');
     await page.locator('#newBook').click();
     await page.locator('#title').fill('Second book');
     await page.locator('#text').fill('A different story.');
+    await expand('voiceSettings');
     await page.locator('#voice').selectOption('am_puck');
     await page.locator('#listenTab').click();
     await page.locator('#speed').selectOption('0.75');
@@ -140,6 +153,7 @@ const assert=require('node:assert/strict');
       connectDeviceSpeech();
     });
     await page.locator('#editTab').click();
+    await expand('voiceSettings');
     page.once('dialog',dialog=>dialog.accept());
     await page.locator('#voice').selectOption('android:test.kokoro');
     await page.locator('#privateVoices').check();
@@ -148,6 +162,7 @@ const assert=require('node:assert/strict');
     await page.locator('#listenTab').click();
     await page.locator('#play').click();
     await page.waitForFunction(()=>document.querySelector('#audio').currentTime>0);
+    await expand('playbackOptions');
     await page.locator('#testSound').click();
     await page.locator('#soundStatus').filter({hasText:'Sound test finished'}).waitFor();
     // Exercise the Android file-picker message protocol against a fresh bookshelf.
@@ -233,6 +248,19 @@ const assert=require('node:assert/strict');
     await fresh.locator('#unsaved').waitFor({state:'hidden'});
     await fresh.reload();await fresh.waitForFunction(()=>$('text').value==='Keep this unsaved paragraph.');
     await fresh.close();
+    const timings=await page.evaluate(async()=>{
+      stop();
+      const line='The lantern lit the path.';
+      const start=performance.now();
+      const cold=await renderSpeech(line,'af_heart',sequence);
+      const rendered=performance.now();
+      worker.terminate();worker=null;
+      const reused=await renderSpeech(line,'af_heart',sequence);
+      return {coldMs:Math.round(rendered-start),reuseMs:Math.round(performance.now()-rendered),
+        reused:cold.pcm===reused.pcm&&worker===null,isolated:crossOriginIsolated};
+    });
+    assert.ok(timings.reused && timings.isolated);
+    console.log('Bundled speech reuse check',JSON.stringify(timings));
     console.log('Passed bookshelf persistence and continuous two-paragraph neural audio playback.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
