@@ -34,7 +34,7 @@ async function until(fn,timeout=120000){
     });
   }};
   try{
-    await until(()=>page.evaluate(()=>document.getElementById('play')?.disabled===false));
+    await until(()=>page.evaluate(()=>typeof startBook==='function' && typeof book!=='undefined' && !!book && document.getElementById('play')?.disabled===false));
     await page.evaluate(()=>{
       startBook();view(true);
       $('text').value=Array.from({length:18},(_,i)=>'Passage '+i+'. The river is quiet today.').join('\n\n');
