@@ -35,8 +35,6 @@ public final class Launcher {
                 try(InputStream in=Launcher.class.getResourceAsStream("/web"+path)){
                     if(in==null){x.sendResponseHeaders(404,-1);return;}
                     String type=path.endsWith(".html")?"text/html; charset=utf-8":path.matches(".*\\.m?js")?"text/javascript":path.endsWith(".wasm")?"application/wasm":path.endsWith(".json")?"application/json":path.endsWith(".css")?"text/css":path.endsWith(".txt")?"text/plain; charset=utf-8":"application/octet-stream";
-                    x.getResponseHeaders().set("Cross-Origin-Opener-Policy","same-origin");
-                    x.getResponseHeaders().set("Cross-Origin-Embedder-Policy","require-corp");
                     x.getResponseHeaders().set("Content-Type",type);
                     x.sendResponseHeaders(200,0);in.transferTo(x.getResponseBody());
                 }
