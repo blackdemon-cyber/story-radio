@@ -1,8 +1,8 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "changes": [
-    "Listen now has a visible Volume slider from 0% to 100%. It adjusts narration and character previews and remembers your level on this device. Use the arrow keys for fine adjustments.",
-    "Android now discovers installed text-to-speech engines for narrators and characters. In Edit, find the official Kokoro 103-speaker download, install it and return. Choose its speaker in the engine’s settings.",
-    "Windows can start audio when preparation finishes. Preview a narrator directly in Edit. If automatic preview playback is blocked, tap Play prepared preview to hear the recording."
+    "Android can back up and restore books through the system file picker, including covers, chapters, voices and listening positions.",
+    "Check for updates now selects the matching Android edition and checks installer compatibility. An incompatible installer offers a bookshelf backup.",
+    "In Listen on Android, choose Keep this chapter for offline playback to retain long recordings. Manage saved recordings shows each chapter’s size and lets you remove its audio."
   ]
 }

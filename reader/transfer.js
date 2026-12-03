@@ -1,8 +1,39 @@
 // Both the legacy browser bookshelf and the installed desktop window use this origin.
-if(location.origin==='http://127.0.0.1:37941'){
+if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
   $('transfer').hidden=false;
   const note=message=>$('transferStatus').textContent=message;
+  const bridge=window.ShelfFiles;
+  let busy=false;
+  function fileRequest(op,chunk){
+    return new Promise((resolve,reject)=>{
+      bridge.onmessage=event=>{
+        const reply=JSON.parse(event.data);
+        if(reply.error)reject(Error(reply.error));else resolve(reply);
+      };
+      bridge.postMessage(JSON.stringify({op,chunk}));
+    });
+  }
+  if(bridge){
+    $('transfer').querySelector('summary').textContent='Bookshelf backup and restore';
+    $('transfer').querySelector('p').textContent='Choose a file outside the app to keep books, covers, chapters, voices and listening positions. Offline recordings can be prepared again. Restoring skips books already on this shelf.';
+    $('exportShelf').textContent='Back up my books';
+    $('restoreShelf').hidden=false;$('importShelf').hidden=true;
+    document.querySelector('label[for="importShelf"]').hidden=true;
+    $('restoreShelf').onclick=async()=>{
+      if(busy)return;busy=true;
+      try{
+        if('cancel' in await fileRequest('open')){note('Restore cancelled.');return;}
+        const chunks=[];
+        for(;;){
+          const part=await fileRequest('read');if('done' in part)break;
+          chunks.push(Uint8Array.from(atob(part.chunk),c=>c.charCodeAt(0)));
+        }
+        await restoreFile(new Blob(chunks));
+      }catch(e){note(e.message);}finally{busy=false;}
+    };
+  }
   $('exportShelf').onclick=async()=>{
+    if(busy)return;busy=true;
     try{
       checkpoint();
       const tx=db.transaction(['books','texts']);
@@ -11,13 +42,24 @@ if(location.origin==='http://127.0.0.1:37941'){
       const locations={};
       for(const key of Object.keys(localStorage))if(key.startsWith('radio:'))locations[key]=localStorage.getItem(key);
       const blob=new Blob([JSON.stringify({format:'story-radio-1',library,texts:Object.fromEntries(keys.map((k,i)=>[k,values[i]])),locations})],{type:'application/json'});
+      if(bridge){
+        if('cancel' in await fileRequest('create')){note('Backup cancelled.');return;}
+        for(let start=0;start<blob.size;start+=49152){
+          const bytes=new Uint8Array(await blob.slice(start,start+49152).arrayBuffer());
+          await fileRequest('write',btoa(String.fromCharCode(...bytes)));
+        }
+        await fileRequest('close');note('Backup saved. Your books are ready to restore from this file.');return;
+      }
       const url=URL.createObjectURL(blob),link=document.createElement('a');
       link.href=url;link.download='Story-Radio-bookshelf.json';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);note('Bookshelf exported. Keep this file with your personal documents.');
-    }catch{note('Export failed. Your bookshelf is still here.');}
+    }catch{note('Export failed. Your bookshelf is still here.');}finally{busy=false;}
   };
   $('importShelf').onchange=async event=>{
     const file=event.target.files[0];if(!file)return;
+    try{await restoreFile(file);}finally{event.target.value='';}
+  };
+  async function restoreFile(file){
     let tx;
     try{
       const data=JSON.parse(await file.text());
@@ -74,6 +116,5 @@ if(location.origin==='http://127.0.0.1:37941'){
       }
       note('Imported '+added.length+' books. Skipped '+(data.library.length-added.length)+' already on this device.');
     }catch{note('Could not import this file. Choose a Story Radio bookshelf export.');}
-    finally{event.target.value='';}
-  };
+  }
 }
