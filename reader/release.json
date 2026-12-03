@@ -1,10 +1,8 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "changes": [
-    "Unsaved writing stays available in the open reader after a chapter save fails. Retry the save or copy the chapter from the warning panel.",
-    "Restore previous draft in Edit can recover chapter text and dialogue assignments after an accidental overwrite.",
-    "Preview a backup and see how many books will be added or skipped before confirming. Large files prompt before loading.",
-    "Use bundled offline voices only keeps chapter text in the bundled reader. External engines ask permission before receiving text.",
-    "Test sound in Listen plays a short tone at the current volume without preparing narration."
+    "Listen opens with the chapter picker, timeline and playback buttons together. Volume and reading speed are just below. Find sound testing and saved-place actions in Playback options.",
+    "Edit keeps the chapter text in view. Open Book cover or Narrator and character voices for those controls. Help is available at the top of the reader.",
+    "Compatible devices can use two processing threads for bundled narration. Repeated passages in the same voice can reuse recent audio during the session, including after a small edit. Preparation still runs locally."
   ]
 }

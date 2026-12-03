@@ -59,14 +59,21 @@ function connectDeviceSpeech(){
 }
 // Return the same message interface for bundled and device voices so character
 // changes, chapter preparation, previews and the timeline share one audio path.
+let preferSingleThread=false;
 function createSpeechWorker(){
   let bundled,requestId,closed=false;
   const task={
     postMessage({voice,text}){
       voice=effectiveVoice(voice);
       if(!voice.startsWith(prefix)){
-        bundled ||= new Worker('voice-worker.js',{type:'module'});
-        bundled.onmessage=e=>task.onmessage(e);bundled.onerror=e=>task.onerror(e);
+        bundled ||= new Worker('voice-worker.js'+(preferSingleThread?'?single':''),{type:'module'});
+        bundled.onmessage=e=>{
+          if(e.data.retrySingle && !preferSingleThread && !closed){
+            preferSingleThread=true;bundled.terminate();bundled=null;task.postMessage({voice,text});return;
+          }
+          task.onmessage(e);
+        };
+        bundled.onerror=e=>task.onerror(e);
         bundled.postMessage({voice,text});return;
       }
       (async()=>{

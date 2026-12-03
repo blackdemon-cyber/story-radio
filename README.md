@@ -20,6 +20,12 @@ On desktop, start Story Radio to open the reader in its own app window. On Andro
 
 Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
+## Reading and preparing chapters in 1.9
+
+Open **Listen** to choose a chapter, play it, adjust volume or change speed. Open **Playback options** for saved-place controls and the sound test. In **Edit**, write directly in the chapter editor. **Book cover** and **Narrator and character voices** expand when you need them. **Help** opens the step-by-step guide.
+
+Bundled narration uses up to two inference threads on supported devices. A session cache of up to 6 MiB can reuse recently generated passages with identical text and voice. Android device engines retain their own processing behaviour. Full chapter preparation still finishes before playback starts, and saved recordings remain available as before.
+
 ## Writing recovery and listening privacy
 
 If a chapter save fails, leave the reader open. The **Unsaved writing** panel identifies the chapter and offers **Retry save** and **Copy unsaved chapter**, even if you switch books. A failed edit stays in memory until it saves or you close the app. After a successful overwrite, **Edit → Restore previous draft** brings back the earlier text and character assignments. Each chapter keeps one local draft, captured before a new editing session, paste or substantial replacement. Drafts are excluded from bookshelf exports.

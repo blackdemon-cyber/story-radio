@@ -1,7 +1,7 @@
 name: Verify desktop app packages
 on:
   push:
-    branches: [desktop-app, fix/issue-2-volume]
+    branches: [desktop-app, fix/issue-2-volume, reader-layout-and-preparation]
   workflow_dispatch:
 permissions: {contents: read}
 jobs:

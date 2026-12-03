@@ -43,10 +43,13 @@ async function checkUpdate(){
 }
 async function launch(){
   const root=path.join(process.resourcesPath,'reader');
-  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.txt':'text/plain; charset=utf-8'};
+  const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.txt':'text/plain; charset=utf-8'};
   server=http.createServer((req,res)=>{
-    const file=req.url==='/'?'/index.html':req.url;
+    const pathOnly=req.url.split('?')[0];
+    const file=pathOnly==='/'?'/index.html':pathOnly;
     if(req.headers.host!=='127.0.0.1:37941'||req.method!=='GET'||!/^\/[a-zA-Z0-9_.\/-]+$/.test(file)||file.includes('..')){res.writeHead(404).end();return;}
+    res.setHeader('Cross-Origin-Opener-Policy','same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy','require-corp');
     const stream=fs.createReadStream(path.join(root,file));
     stream.on('open',()=>{res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');stream.pipe(res);});
     stream.on('error',()=>{if(!res.headersSent)res.writeHead(404);res.end();});
