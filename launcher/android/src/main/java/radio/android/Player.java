@@ -92,10 +92,13 @@ public final class Player extends Activity {
                     return;
                 }
                 Uri uri=FileProvider.getUriForFile(this,getPackageName()+".updates",apk);
-                runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setMessage("Installer verified. Install the update?")
+                runOnUiThread(()->{if(!isDestroyed())new AlertDialog.Builder(this).setMessage("Update Story Radio in place? Android will close the old version when you approve the update. Your bookshelf stays on this device.")
                     .setPositiveButton("Install",(d,w)->{
+                        web.evaluateJavascript("typeof readyForUpdate === 'function' && readyForUpdate()",ready->{
+                        if(!"true".equals(ready)){notice("Finish saving your bookshelf, then try again.");return;}
                         try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
                         catch(Exception e){notice(e.getMessage());}
+                        });
                     }).setNegativeButton("Later",null).show();});
             }catch(Exception e){notice(e.getMessage());}finally{runOnUiThread(()->update.setEnabled(true));}
         });

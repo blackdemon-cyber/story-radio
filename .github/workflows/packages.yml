@@ -72,10 +72,10 @@ jobs:
             gradle assembleRelease
             cp build/outputs/apk/release/*.apk ../../out/Story-Radio-Android.apk
           else
-            gradle assembleDebug
-            cp build/outputs/apk/debug/*.apk ../../out/Story-Radio-Android-preview.apk
+            echo "Android download deferred until the publisher configures the permanent signing key." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4
+        if: hashFiles('out/*.apk') != ''
         with: {name: installer-android, path: 'out/*.apk', compression-level: 0}
   release:
     needs: [desktop, android]
@@ -90,5 +90,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python scripts/release_notes.py > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -f packages/Story-Radio-Android.apk ]; then
+            echo "Android download pending publisher signing setup. Keep your existing Android preview installed." >> "$RUNNER_TEMP/release-notes.md"
+          fi
           version=$(cat VERSION)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            published=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq .object.sha)
+            test "$published" = "$GITHUB_SHA"
+            if [ -f packages/Story-Radio-Android.apk ] && ! gh release view "v$version" --json assets --jq '.assets[].name' | grep -Fxq Story-Radio-Android.apk; then
+              gh release upload "v$version" packages/Story-Radio-Android.apk
+              gh release edit "v$version" --notes-file "$RUNNER_TEMP/release-notes.md"
+            fi
+            exit 0
+          fi
           gh release create "v$version" packages/* --target "$GITHUB_SHA" --title "Story Radio $version" --notes-file "$RUNNER_TEMP/release-notes.md"

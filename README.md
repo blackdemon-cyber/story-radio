@@ -18,7 +18,7 @@ A free AA reading tool for people that I don't want to pay for AI reading tools 
 
 On desktop, start Story Radio to open the reader in its own app window. On Android, open the app and use the reader directly. Open **Edit** to paste text into a chapter and choose a narrator. Open **Listen** and tap **Play**. After the chapter audio is prepared it plays continuously, with punctuation and paragraph pauses. You can use the timeline, pause, or skip 15 seconds in either direction.
 
-Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
+Choose **Check for updates** inside Story Radio. Approve the download and the system installer, then reopen Story Radio from its usual icon. On Mac, use the PKG installer to update the copy in Applications. On Android 1.10.0 preview, open **Bookshelf backup and restore → Back up my books**. Once the permanently signed Android edition is available, install it alongside the preview and use **Restore from backup**. Check your restored books before removing the preview. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
 ## Reading and preparing chapters in 1.10
 

@@ -11,12 +11,18 @@ function result(request){
     request.onerror=()=>reject(request.error);
   });
 }
-let writeNumber=0, switching=0;
-function reportWrite(tx){
+let writeNumber=0, switching=0, metadataWrites=0;
+const failedMetadata=new Set();
+function readyForUpdate(){
+  if(!db||writes.size||failures.size||metadataWrites||failedMetadata.size)return false;
+  checkpoint();return true;
+}
+function reportWrite(tx,id){
+  metadataWrites++;
   const n=++writeNumber;
   $('save').textContent='Saving…';
-  tx.oncomplete=()=>{if(n===writeNumber)$('save').textContent=failures.size?'Unsaved writing needs attention.':'Saved on this device';};
-  tx.onabort=()=>{$('save').textContent='Save failed. Keep this reader open and copy your latest edits.';};
+  tx.oncomplete=()=>{metadataWrites--;failedMetadata.delete(id);if(n===writeNumber)$('save').textContent=failures.size?'Unsaved writing needs attention.':'Saved on this device';};
+  tx.onabort=()=>{metadataWrites--;failedMetadata.add(id);$('save').textContent='Save failed. Keep this reader open and copy your latest edits.';};
 }
 const writes=new Map(), failures=new Map();
 let editingSession=false;
@@ -79,7 +85,7 @@ function save(target=book){
   tx.objectStore('shelf').put(summary);
   const index=books.findIndex(item=>item.id===target.id);
   if(index>=0)books[index]=summary;else books.push(summary);
-  reportWrite(tx);
+  reportWrite(tx,target.id);
 }
 let preparationTimer;
 function backgroundPreparation(active){

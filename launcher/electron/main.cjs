@@ -20,7 +20,7 @@ async function checkUpdate(){
     if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Unrecognised release version.');
     const diff=version.split('.').map((n,i)=>Number(n)-Number(app.getVersion().split('.')[i]));
     if((diff.find(Boolean)||0)<=0){await dialog.showMessageBox(win,{message:'You have the latest version.'});return;}
-    const name=process.platform==='linux'?'Story-Radio-Linux-x64.deb':'Story-Radio-macOS-'+process.arch+'.dmg';
+    const name=process.platform==='linux'?'Story-Radio-Linux-x64.deb':'Story-Radio-macOS-'+process.arch+'.pkg';
     const asset=release.assets.find(a=>a.name===name);
     const url='https://github.com/'+repo+'/releases/download/'+release.tag_name+'/'+name;
     if(asset?.browser_download_url!==url||!/^sha256:[a-f0-9]{64}$/.test(asset.digest))throw Error('No verifiable installer found.');
@@ -35,8 +35,10 @@ async function checkUpdate(){
     if('sha256:'+hash.digest('hex')!==asset.digest||(await fs.promises.stat(temporary)).size!==asset.size)throw Error('Installer checksum mismatch.');
     const dest=path.join(folder,name);
     await fs.promises.rename(temporary,dest);temporary=null;
-    if((await dialog.showMessageBox(win,{message:'Installer verified. Open it now?',buttons:['Open installer','Later'],cancelId:1})).response===0){
+    if((await dialog.showMessageBox(win,{message:'Close Story Radio and update?',detail:'Chapter preparation will stop. Follow the system installer, then open Story Radio from your usual app icon.',buttons:['Close and update','Later'],cancelId:1})).response===0){
+      if(!await win.webContents.executeJavaScript('readyForUpdate()'))throw Error('Your bookshelf still has unsaved changes. Finish saving, then try again.');
       const error=await shell.openPath(dest);if(error)throw Error(error);
+      app.quit();
     }
   }catch(e){dialog.showErrorBox('Story Radio update',e.message);}
   finally{if(temporary)await fs.promises.rm(temporary,{force:true});checking=false;}

@@ -14,7 +14,7 @@ The installed launcher checks stable GitHub Releases for this repository. It off
 
 Change the root VERSION file to a higher three-part version to build and publish a new release. The Android version code, desktop metadata and update checker use that same version. The launchers built without macOS notarisation or Windows Authenticode are unsigned by a publisher certificate. Windows or macOS may prompt about the publisher.
 
-For upgradable Android releases configure repository Actions secrets `ANDROID_KEYSTORE_B64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` using one backed-up private release keystore. Never commit the keystore or passwords. CI builds a separately labelled preview APK when those secrets are absent. A preview cannot update into the production app while preserving its private app data.
+For upgradable Android releases configure repository Actions secrets `ANDROID_KEYSTORE_B64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` using one backed-up private release keystore. Never commit the keystore or passwords. The release workflow publishes desktop installers only while these secrets are absent. The 1.10.0 preview used a temporary key. Keep it installed during migration to the separately identified production edition. A preview cannot update into the production app while preserving its private app data.
 
 Voice engine: kokoro-js 1.2.1, Transformers.js 3.5.1 and onnx-community/Kokoro-82M-v1.0-ONNX. Their licences accompany the bundled runtime. The standalone edition uses the public model and performs synthesis on the user's device.
 
@@ -52,3 +52,15 @@ in the signing user's certificate store and set `RADIO_WINDOWS_CERT_SHA1` to
 its thumbprint. Set `RADIO_SIGNTOOL` if signtool.exe is outside PATH. This
 signs and verifies the completed EXE installer.
 Mac release machines use electron-builder’s Developer ID and notarisation settings.
+
+## Set up the Android publisher key
+
+On the publisher’s own computer, create the permanent keystore outside the project. The Android Studio **Generate Signed Bundle / APK** wizard can create it. Save a second encrypted copy and store the passwords in a password manager. Keep the same key and application ID for future releases.
+
+In the GitHub repository, open **Settings → Secrets and variables → Actions**. Set the four repository secrets listed above. For the keystore value, encode the file as Base64 on your own computer. With GitHub CLI and OpenSSL, you can send the encoded file directly without displaying it:
+
+```sh
+openssl base64 -A -in /path/to/story-radio.jks | gh secret set ANDROID_KEYSTORE_B64 --repo blackdemon-cyber/story-radio
+```
+
+Once all four secrets are set, open **Actions → Package Story Radio → Run workflow** for the published release tag. The job can attach a missing Android installer to that same release. It preserves previously published installers.
