@@ -20,6 +20,14 @@ On desktop, start Story Radio to open the reader in its own app window. On Andro
 
 Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
+## Writing recovery and listening privacy
+
+If a chapter save fails, leave the reader open. The **Unsaved writing** panel identifies the chapter and offers **Retry save** and **Copy unsaved chapter**, even if you switch books. A failed edit stays in memory until it saves or you close the app. After a successful overwrite, **Edit → Restore previous draft** brings back the earlier text and character assignments. Each chapter keeps one local draft, captured before a new editing session, paste or substantial replacement. Drafts are excluded from bookshelf exports.
+
+Restore checks the file and shows how many books would be added or skipped. Choose **Restore these books** to proceed, or cancel to leave the shelf untouched. Files over 32 MiB ask before the reader loads the remainder into memory.
+
+In **Edit**, enable **Use bundled offline voices only** to temporarily read device-voice assignments with Heart. Your saved assignments return when you turn it off. Before first use of an external engine, the reader asks whether it may receive the text. In **Listen**, **Test sound** plays a short local tone at your selected volume.
+
 ## Backups, updates and offline chapters on Android
 
 1. Open **Bookshelf backup and restore → Back up my books**. Choose a folder in Android’s file picker. The JSON backup includes books, chapter text, covers, narrator and character assignments, and listening positions.

@@ -1,8 +1,10 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "changes": [
-    "Android can back up and restore books through the system file picker, including covers, chapters, voices and listening positions.",
-    "Check for updates now selects the matching Android edition and checks installer compatibility. An incompatible installer offers a bookshelf backup.",
-    "In Listen on Android, choose Keep this chapter for offline playback to retain long recordings. Manage saved recordings shows each chapter’s size and lets you remove its audio."
+    "Unsaved writing stays available in the open reader after a chapter save fails. Retry the save or copy the chapter from the warning panel.",
+    "Restore previous draft in Edit can recover chapter text and dialogue assignments after an accidental overwrite.",
+    "Preview a backup and see how many books will be added or skipped before confirming. Large files prompt before loading.",
+    "Use bundled offline voices only keeps chapter text in the bundled reader. External engines ask permission before receiving text.",
+    "Test sound in Listen plays a short tone at the current volume without preparing narration."
   ]
 }
