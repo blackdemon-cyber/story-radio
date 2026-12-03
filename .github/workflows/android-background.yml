@@ -2,7 +2,7 @@ name: Verify Android background preparation
 on:
   workflow_dispatch:
   push:
-    paths: ['launcher/android/**', 'reader/player.js', '.github/workflows/android-background.yml', 'scripts/android-background.cjs']
+    paths: ['launcher/android/**', 'reader/player.js', '.github/workflows/android-background.yml', 'scripts/android-background.cjs', 'scripts/test-android-update.sh']
 permissions: {contents: read}
 jobs:
   background:
@@ -28,4 +28,6 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: node scripts/android-background.cjs
+          script: |
+            node scripts/android-background.cjs
+            bash scripts/test-android-update.sh
