@@ -7,6 +7,7 @@ trap 'printf "%s\n" "$previous" > VERSION' EXIT
 IFS=. read -r major minor patch <<< "$previous"
 next="$major.$minor.$((patch + 1))"
 uid_before=$(adb shell run-as "$package" id -u)
+adb shell run-as "$package" mkdir -p files
 adb shell run-as "$package" touch files/update-test-marker
 printf '%s\n' "$next" > VERSION
 (cd launcher/android && gradle assembleDebug)
