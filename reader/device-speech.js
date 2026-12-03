@@ -60,21 +60,21 @@ function connectDeviceSpeech(){
 // Return the same message interface for bundled and device voices so character
 // changes, chapter preparation, previews and the timeline share one audio path.
 let preferSingleThread=false;
-function createSpeechWorker(){
+function openSpeechEngine(){
   let bundled,requestId,closed=false;
   const task={
-    postMessage({voice,text}){
+    postMessage({voice,text,compact,warm}){
       voice=effectiveVoice(voice);
       if(!voice.startsWith(prefix)){
         bundled ||= new Worker('voice-worker.js'+(preferSingleThread?'?single':''),{type:'module'});
         bundled.onmessage=e=>{
           if(e.data.retrySingle && !preferSingleThread && !closed){
-            preferSingleThread=true;bundled.terminate();bundled=null;task.postMessage({voice,text});return;
+            preferSingleThread=true;bundled.terminate();bundled=null;task.postMessage({voice,text,compact,warm});return;
           }
           task.onmessage(e);
         };
         bundled.onerror=e=>task.onerror(e);
-        bundled.postMessage({voice,text});return;
+        bundled.postMessage({voice,text,compact,warm});return;
       }
       (async()=>{
         if(!window.StorySpeech)throw Error('This voice requires the Android app.');
@@ -97,4 +97,54 @@ function createSpeechWorker(){
     }
   };
   return task;
+}
+
+// Serialize chapter and preview requests. Android engines may cancel an earlier
+// request when a second one arrives. Reuse the loaded model across requests.
+let engine=null, running=null, idleTimer;
+const speechQueue=[];
+function drainSpeech(){
+  clearTimeout(idleTimer);
+  if(running)return;
+  const job=speechQueue.shift();
+  if(!job){
+    idleTimer=setTimeout(()=>{engine?.terminate();engine=null;},45000);
+    return;
+  }
+  running=job;
+  function finish(kind,event){
+    if(running!==job)return;
+    running=null;
+    if(kind==='onerror'){engine?.terminate();engine=null;}
+    try{job.client[kind]?.(event);}finally{drainSpeech();}
+  }
+  try{
+    engine ||= openSpeechEngine();
+    engine.onmessage=e=>finish('onmessage',e);
+    engine.onerror=e=>finish('onerror',e);
+    engine.postMessage(job.message);
+  }catch(e){finish('onerror',e);}
+}
+function createSpeechWorker(preview=false){
+  const client={
+    postMessage(message){
+      const job={client,message:{...message,compact:!preview}};
+      if(preview)speechQueue.unshift(job);else speechQueue.push(job);
+      drainSpeech();
+    },
+    terminate(){
+      for(let i=speechQueue.length-1;i>=0;i--)if(speechQueue[i].client===client)speechQueue.splice(i,1);
+      if(running?.client===client){running=null;engine?.terminate();engine=null;}
+      drainSpeech();
+    }
+  };
+  return client;
+}
+
+function warmNarrator(){
+  if(generating || running || engine || !chapter?.text.trim() || document.hidden)return;
+  const voice=effectiveVoice($('voice').value);
+  if(voice.startsWith(prefix))return;
+  const client=createSpeechWorker();
+  client.postMessage({voice,warm:true});
 }

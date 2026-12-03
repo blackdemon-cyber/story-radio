@@ -1,8 +1,8 @@
 {
-  "version": "1.9.0",
+  "version": "1.10.0",
   "changes": [
-    "Listen opens with the chapter picker, timeline and playback buttons together. Volume and reading speed are just below. Find sound testing and saved-place actions in Playback options.",
-    "Edit keeps the chapter text in view. Open Book cover or Narrator and character voices for those controls. Help is available at the top of the reader.",
-    "Compatible devices can use two processing threads for bundled narration. Repeated passages in the same voice can reuse recent audio during the session, including after a small edit. Preparation still runs locally."
+    "Chapter preparation continues while you open Edit or preview a voice. Android can continue while you switch apps or lock the screen. Keep Story Radio open in the background.",
+    "See progress and an estimated time remaining in Listen and Edit. The estimate adjusts as passages finish.",
+    "Previews and chapters share a warm narration engine, and higher-capacity devices can use up to four processing threads for bundled speech."
   ]
 }

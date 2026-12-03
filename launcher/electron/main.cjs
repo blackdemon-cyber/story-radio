@@ -56,7 +56,7 @@ async function launch(){
     res.on('close',()=>stream.destroy());
   });
   await new Promise((ok,no)=>server.once('error',no).listen(37941,'127.0.0.1',ok));
-  win=new BrowserWindow({width:820,height:800,title:'Story Radio',webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  win=new BrowserWindow({width:820,height:800,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false}});
   const report='https://github.com/'+repo+'/issues';
   function link(url){if(url===report||url.startsWith(report+'/'))void shell.openExternal(url);}
   win.webContents.setWindowOpenHandler(({url})=>{link(url);return {action:'deny'};});

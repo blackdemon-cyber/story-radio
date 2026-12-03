@@ -20,11 +20,11 @@ On desktop, start Story Radio to open the reader in its own app window. On Andro
 
 Choose **Check for updates** inside the launcher to download and open a newer matching installer. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
-## Reading and preparing chapters in 1.9
+## Reading and preparing chapters in 1.10
 
 Open **Listen** to choose a chapter, play it, adjust volume or change speed. Open **Playback options** for saved-place controls and the sound test. In **Edit**, write directly in the chapter editor. **Book cover** and **Narrator and character voices** expand when you need them. **Help** opens the step-by-step guide.
 
-Bundled narration uses up to two inference threads on supported devices. A session cache of up to 6 MiB can reuse recently generated passages with identical text and voice. Android device engines retain their own processing behaviour. Full chapter preparation still finishes before playback starts, and saved recordings remain available as before.
+Bundled narration uses up to four inference threads on supported devices. A session cache of up to 6 MiB can reuse recently generated passages with identical text and voice. Android device engines retain their own processing behaviour. Open Edit or preview a voice during preparation. The preview takes the next available turn between passages. Both tabs show progress and an estimated time based on completed text. Android keeps a foreground preparation service while you switch apps or lock the screen. Closing the app, force-stopping it or shutting down the device can interrupt the job. Full chapter preparation still finishes before playback starts, and saved recordings remain available as before.
 
 ## Writing recovery and listening privacy
 
@@ -70,7 +70,7 @@ These preferences are saved on this device. Open **What’s new** to review the 
 
 Choose **New book** to start another story. Pick a saved title in **Bookshelf** to return to its last chapter, listening time, narrator, character cast, cover and speed. Books from 1.1 migrate locally in the same installation and browser profile. The app loads bookshelf titles and the selected chapter on demand. Chapter edits write just that chapter's text.
 
-The optional replay cache keeps one generated chapter recording up to 16 MiB. Longer chapters can still play and may need to be prepared again later. The voice model is bundled once and its synthesis worker is released after preparation. Preparing a chapter uses processor time and memory. Background playback availability depends on the device and browser.
+The optional replay cache keeps one generated chapter recording up to 16 MiB. Longer chapters can still play and may need to be prepared again later. The voice model is bundled once and its synthesis worker stays warm for up to 45 idle seconds for the next preview or chapter. Preparing a chapter uses processor time and memory. Background playback availability depends on the device and browser.
 
 ## Report a problem
 
