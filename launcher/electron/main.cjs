@@ -8,6 +8,26 @@ const origin='http://127.0.0.1:37941';
 const repo='blackdemon-cyber/story-radio';
 const verify=process.argv.includes('--verify-reader');
 let server,win,checking=false;
+async function openInstaller(file){
+  if(process.platform==='linux'){
+    // Some Linux desktops associate .deb files with an archive viewer.
+    const candidates=[
+      ['/usr/bin/gdebi-gtk',[file]],
+      ['/usr/bin/plasma-discover',['--local-filename',file]],
+      ['/usr/bin/gnome-software',['--local-filename='+file]]
+    ];
+    for(const [program,args] of candidates){
+      try{await fs.promises.access(program,fs.constants.X_OK);}catch{continue;}
+      await new Promise((ok,no)=>{
+        const child=require('node:child_process').spawn(program,args,{detached:true,stdio:'ignore'});
+        child.once('error',no);child.once('spawn',()=>{child.unref();ok();});
+      });
+      return;
+    }
+  }
+  const error=await shell.openPath(file);
+  if(error)throw Error(error);
+}
 async function checkUpdate(){
   if(checking)return;
   checking=true;
@@ -37,7 +57,7 @@ async function checkUpdate(){
     await fs.promises.rename(temporary,dest);temporary=null;
     if((await dialog.showMessageBox(win,{message:'Close Story Radio and update?',detail:'Chapter preparation will stop. Follow the system installer, then open Story Radio from your usual app icon.',buttons:['Close and update','Later'],cancelId:1})).response===0){
       if(!await win.webContents.executeJavaScript('readyForUpdate()'))throw Error('Your bookshelf still has unsaved changes. Finish saving, then try again.');
-      const error=await shell.openPath(dest);if(error)throw Error(error);
+      await openInstaller(dest);
       app.quit();
     }
   }catch(e){dialog.showErrorBox('Story Radio update',e.message);}
