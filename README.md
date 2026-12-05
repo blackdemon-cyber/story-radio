@@ -4,6 +4,10 @@
 
 A free AA reading tool for people that I don't want to pay for AI reading tools mostly for fanfic people
 
+## Licence and copyright
+
+Copyright © 2026 blackdemon-cyber. You may use, modify and share Story Radio’s original code for free for noncommercial purposes. Commercial use, including selling a modified version, requires prior written permission. [Read the licence](LICENSE) · [Request commercial permission](https://github.com/blackdemon-cyber/story-radio/issues/new?title=Commercial%20licence%20request) · [Third-party notices](reader/THIRD-PARTY.txt)
+
 ## Download Story Radio
 
 [Download installers from GitHub Releases](https://github.com/blackdemon-cyber/story-radio/releases/latest).

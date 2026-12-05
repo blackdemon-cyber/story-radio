@@ -45,7 +45,7 @@ step. None of these packages implies store approval.
 See reader/THIRD-PARTY.txt for the dependency inventory. The publisher
 should confirm the transitive notice and corresponding-source obligations
 for the exact bundled voice engine, including its eSpeak-derived component.
-Choosing a licence for original Story Radio code is a separate owner decision.
+The [Story Radio Noncommercial Licence](LICENSE) covers the original application code.
 
 On a publisher-controlled Windows build machine, make the certificate available
 in the signing user's certificate store and set `RADIO_WINDOWS_CERT_SHA1` to
