@@ -47,8 +47,11 @@ jobs:
           gradle --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g assembleRelease
           cp build/outputs/apk/release/*.apk "$RUNNER_TEMP/Story-Radio-Android.apk"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$signer" verify --print-certs "$RUNNER_TEMP/Story-Radio-Android.apk" > "$RUNNER_TEMP/signer.txt"
-          grep -Fxi 'Signer #1 certificate SHA-256 digest: f61e8cfe41a6ecaf81c094506e0cd014eb17ba5baf7478dce3e1825cb15ec691' "$RUNNER_TEMP/signer.txt"
+          "$signer" verify --print-certs-pem "$RUNNER_TEMP/Story-Radio-Android.apk" > "$RUNNER_TEMP/signer.pem"
+          openssl x509 -in "$RUNNER_TEMP/signer.pem" -outform DER -out "$RUNNER_TEMP/signer.der"
+          # Compare the public certificate in the APK with the publisher's backup.
+          sha256sum "$RUNNER_TEMP/signer.der"
+          echo 'f61e8cfe41a6ecaf81c094506e0cd014eb17ba5baf7478dce3e1825cb15ec691  signer.der' | (cd "$RUNNER_TEMP" && sha256sum --check)
       - name: Attach verified installer
         if: steps.source.outputs.tag != ''
         env:
