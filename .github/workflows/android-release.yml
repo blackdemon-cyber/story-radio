@@ -1,0 +1,60 @@
+name: Publish Android installer for an existing release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-release.yml']
+permissions: {contents: write}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the published source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          names=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if grep -Fxq Story-Radio-Android.apk <<< "$names"; then exit 0; fi
+          git fetch origin "refs/tags/$tag:refs/tags/$tag"
+          git checkout --detach "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        if: steps.source.outputs.tag != ''
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.source.outputs.tag != ''
+        with: {gradle-version: '8.9'}
+      - if: steps.source.outputs.tag != ''
+        run: python scripts/prepare.py
+      - name: Build and verify signed APK
+        if: steps.source.outputs.tag != ''
+        working-directory: launcher/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          RADIO_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          RADIO_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RADIO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          export RADIO_STORE="$RUNNER_TEMP/radio.p12"
+          trap 'rm -f "$RADIO_STORE"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RADIO_STORE"
+          gradle --max-workers=2 -Dorg.gradle.jvmargs=-Xmx4g assembleRelease
+          cp build/outputs/apk/release/*.apk "$RUNNER_TEMP/Story-Radio-Android.apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs "$RUNNER_TEMP/Story-Radio-Android.apk" > "$RUNNER_TEMP/signer.txt"
+          grep -Fxi 'Signer #1 certificate SHA-256 digest: f61e8cfe41a6ecaf81c094506e0cd014eb17ba5baf7478dce3e1825cb15ec691' "$RUNNER_TEMP/signer.txt"
+      - name: Attach verified installer
+        if: steps.source.outputs.tag != ''
+        env:
+          TAG: ${{ steps.source.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP/Story-Radio-Android.apk"
+          gh release view "$TAG" --json body --jq .body | sed '/^Android download pending publisher signing setup\./d' > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
