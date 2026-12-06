@@ -7,7 +7,9 @@ const {pipeline}=require('node:stream/promises');
 const origin='http://127.0.0.1:37941';
 const repo='blackdemon-cyber/story-radio';
 const verify=process.argv.includes('--verify-reader');
-let server,win,checking=false;
+let server,win,checking=false,authDeadline=0;
+const authProject='https://uguxkbjscjnsfuyzlbwh.supabase.co';
+const authReturn=origin+'/auth-return';
 async function openInstaller(file){
   if(process.platform==='linux'){
     // Some Linux desktops associate .deb files with an archive viewer.
@@ -68,6 +70,18 @@ async function launch(){
   const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.txt':'text/plain; charset=utf-8'};
   server=http.createServer((req,res)=>{
     const pathOnly=req.url.split('?')[0];
+    if(pathOnly==='/auth-return'){
+      res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
+      res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
+      if(req.method!=='GET'||req.headers.host!=='127.0.0.1:37941'||!authDeadline||Date.now()>=authDeadline||!win||win.isDestroyed()||req.url.length>4096){res.writeHead(400).end('No active Story Radio sign-in.');return;}
+      const callback=new URL(req.url,origin);
+      if(callback.origin!==origin||callback.pathname!=='/auth-return'||callback.searchParams.has('access_token')||callback.searchParams.has('refresh_token')||callback.searchParams.getAll('code').length>1||(!callback.searchParams.get('code')&&!callback.searchParams.has('error')&&!callback.searchParams.has('error_code'))){res.writeHead(400).end('Invalid authentication response.');return;}
+      authDeadline=0;
+      const payload=JSON.stringify(callback.href);
+      if(new URL(win.webContents.getURL()).origin!==origin){res.writeHead(400).end('Story Radio is not ready.');return;}
+      win.webContents.executeJavaScript("window.dispatchEvent(new CustomEvent('sr-google-return',{detail:"+payload+"}))").catch(()=>{});
+      win.show();win.focus();res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'}).end('Return to Story Radio to finish signing in.');return;
+    }
     const file=pathOnly==='/'?'/index.html':pathOnly;
     if(req.headers.host!=='127.0.0.1:37941'||req.method!=='GET'||!/^\/[a-zA-Z0-9_.\/-]+$/.test(file)||file.includes('..')){res.writeHead(404).end();return;}
     res.setHeader('Cross-Origin-Opener-Policy','same-origin');
@@ -80,7 +94,10 @@ async function launch(){
   await new Promise((ok,no)=>server.once('error',no).listen(37941,'127.0.0.1',ok));
   win=new BrowserWindow({width:820,height:800,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false}});
   const report='https://github.com/'+repo+'/issues';
-  function link(url){if(url===report||url.startsWith(report+'/'))void shell.openExternal(url);}
+  function link(url){if(url===report||url.startsWith(report+'/')){void shell.openExternal(url);return;}
+    try{const u=new URL(url);if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!u.searchParams.get('code_challenge'))return;
+    authDeadline=Date.now()+600000;void shell.openExternal(u.href).catch(()=>{authDeadline=0;});}catch{}
+  }
   win.webContents.setWindowOpenHandler(({url})=>{link(url);return {action:'deny'};});
   win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin){e.preventDefault();link(url);}});
   Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'Story Radio',submenu:[{label:'Check for updates',click:checkUpdate},{label:'Open previous browser bookshelf',click:()=>shell.openExternal(origin)},{role:'quit'}]},{role:'editMenu'},{role:'viewMenu',submenu:[{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]}]));
