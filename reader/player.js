@@ -178,6 +178,7 @@ function view(edit){
   $('edit').hidden=!edit;$('listen').hidden=edit;
   $('editTab').setAttribute('aria-pressed',String(edit));$('listenTab').setAttribute('aria-pressed',String(!edit));
   if(!edit)void checkReady();
+  document.dispatchEvent(new CustomEvent('sr-reader-view',{detail:edit?'write':'listen'}));
 }
 $('editTab').onclick=()=>view(true);
 $('listenTab').onclick=()=>view(false);
@@ -208,6 +209,7 @@ function show(){
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
   $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;$('sr-chapter-status').textContent='';refreshChapterOrderControls();drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
+  document.dispatchEvent(new Event('sr-library-selection'));
 }
 async function selectBook(id,preferred){
   const token=++switching;
