@@ -24,6 +24,20 @@ On desktop, start Story Radio to open the reader in its own app window. On Andro
 
 Choose **Check for updates** inside Story Radio. Approve the download and the system installer, then reopen Story Radio from its usual icon. On Mac, use the PKG installer to update the copy in Applications. On Android 1.10.0 preview, open **Bookshelf backup and restore → Back up my books**. Once the permanently signed Android edition is available, install it alongside the preview and use **Restore from backup**. Check your restored books before removing the preview. Preview APKs have a separate app identity and are for testing. Desktop packages are distributed without publisher signing or notarisation.
 
+## Why audio preparation times vary
+
+Story Radio is designed to make AI narration accessible without requiring a paid cloud text-to-speech subscription. By default, its bundled AI voice model generates speech locally on your phone, laptop or desktop computer rather than sending your story to a remote AI server. Bundled narration works offline, and story text processed by the bundled engine stays on your device. Optional third-party voice engines have their own processing and privacy policies.
+
+Cloud-based narration services can use powerful server hardware. Story Radio's local mode instead relies on the processing power, available memory and supported acceleration of your own device. Older or lower-powered phones and computers may therefore take considerably longer to prepare audio than newer, more powerful devices. Long chapters, battery-saving settings, heat and other active applications can also affect preparation times. The displayed time is an estimate, not a guaranteed completion time.
+
+In the current beta, the entire chapter must be prepared before listening begins. If preparation is slow, try shorter chapters, keep the device adequately charged and ventilated, and reuse saved recordings where available. Faster local generation, progressive playback and improved caching are development priorities.
+
+### Local-first, with room for optional cloud services
+
+Local narration will remain the default. We may explore optional cloud-assisted narration or other cloud features if they offer practical benefits, including for users with less powerful devices. Cloud narration is not included in the current release, and availability will depend on affordability, provider limits, privacy and explicit user consent. No paid cloud narration subscription is required for bundled local voices. We will not silently send your stories to a cloud narration service or enable paid processing without appropriate consent and cost controls.
+
+Thank you for your patience as we improve the experience across different devices.
+
 ## Reading and preparing chapters in 1.10
 
 Open **Listen** to choose a chapter, play it, adjust volume or change speed. Open **Playback options** for saved-place controls and the sound test. In **Edit**, write directly in the chapter editor. **Book cover** and **Narrator and character voices** expand when you need them. **Help** opens the step-by-step guide.
