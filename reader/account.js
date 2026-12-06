@@ -70,7 +70,10 @@ function install(doc){
   const status=get("sr-account-status"),email=get("sr-account-email"),password=get("sr-account-password"),guest=get("sr-account-guest"),signed=get("sr-account-signed"),username=get("sr-account-username"),profileForm=get("sr-account-profile");
   let session=null,busy=false,waiting=false,deadline=0;
   const googleButton=get('sr-account-google'),cancelButton=get('sr-account-google-cancel');
-  const supported=!!globalThis.StoryRadioDesktopAuth&&typeof createGoogleFlow==='function';
+  const desktop=globalThis.StoryRadioDesktopAuth;
+  const windows=typeof globalThis.srWindowsAuthOpen==='function';
+  const supported=(!!desktop||windows)&&typeof createGoogleFlow==='function';
+  async function openExternal(url){if(desktop)return desktop.open(url);if(!windows||globalThis.srWindowsAuthOpen(url)!==true)throw Error('Could not open Google sign-in.');}
   const tell=s=>{status.textContent=s;};
   function render(){
     const current=session?.active();guest.hidden=!!current;signed.hidden=!current;
@@ -94,7 +97,7 @@ function install(doc){
   }
   googleButton?.addEventListener("click",()=>run(async()=>{
     if(!supported||waiting)return;
-    await getSession().startGoogle("http://127.0.0.1:37941/auth-return",url=>globalThis.StoryRadioDesktopAuth.open(url));
+    await getSession().startGoogle("http://127.0.0.1:37941/auth-return",openExternal);
     waiting=true;deadline=Date.now()+600000;tell("Complete Google sign-in in your browser.");
   }));
   cancelButton?.addEventListener("click",()=>{if(busy)return;session?.cancelGoogle();waiting=false;render();tell("Google sign-in cancelled.");});
