@@ -145,6 +145,7 @@ const assert=require('node:assert/strict');
     assert.equal(await page.locator('#chapters').evaluate(e=>e.selectedIndex),1);
     assert.equal(await page.getByLabel('Voice for Maya').inputValue(),'bf_emma');
     await page.locator('#status').filter({hasText:'Ready to play'}).waitFor();
+    await go('home');
     await page.locator('#resume').click();
     await page.waitForFunction(t=>{const a=document.querySelector('#audio');return !a.paused && a.currentTime>=t-.15;},saved);
     assert.deepEqual(external,[]);
