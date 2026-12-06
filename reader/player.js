@@ -86,6 +86,7 @@ function save(target=book){
   const index=books.findIndex(item=>item.id===target.id);
   if(index>=0)books[index]=summary;else books.push(summary);
   reportWrite(tx,target.id);
+  return tx;
 }
 let preparationTimer;
 function backgroundPreparation(active){
@@ -154,6 +155,12 @@ $('resume').onclick=async()=>{
   view(false);
   if(!generating && audio.paused)await read();
 };
+function refreshChapterOrderControls(){
+  const index=book&&chapter?book.chapters.findIndex(c=>c.id===chapter.id):-1;
+  $('sr-chapter-earlier').disabled=index<=0;
+  $('sr-chapter-later').disabled=index<0||index>=book.chapters.length-1;
+  $('sr-chapter-retry').hidden=!book||!failedMetadata.has(book.id);
+}
 function show(){
   editingSession=false;refreshDraft();
   clearUndo();
@@ -166,7 +173,7 @@ function show(){
   $('speed').value=book.speed||'1';
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
-  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
+  $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;$('sr-chapter-status').textContent='';refreshChapterOrderControls();drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
 }
 async function selectBook(id,preferred){
   const token=++switching;
@@ -231,6 +238,33 @@ $('editChapters').onchange=()=>selectChapter($('editChapters').value);
 $('books').onchange=()=>selectBook($('books').value);
 $('chapters').onchange=()=>selectChapter($('chapters').value);
 $('add').onclick=()=>{++switching;chapter=chapterEntry(book.chapters.length+1);book.chapters.push({id:chapter.id,title:chapter.title});save();show();};
+function saveChapterOrder(target){
+  const current=()=>book===target;
+  try{
+    const tx=save(target);
+    if(!tx)throw Error("Storage unavailable");
+    if(current())$('sr-chapter-status').textContent='Saving chapter order…';
+    tx.addEventListener('complete',()=>{if(current()){if(!metadataWrites&&!failedMetadata.has(target.id))$('sr-chapter-status').textContent='Chapter order saved.';refreshChapterOrderControls();}},{once:true});
+    tx.addEventListener('abort',()=>{if(current()){$('sr-chapter-status').textContent='Order could not be saved. Retry before closing the reader.';refreshChapterOrderControls();}},{once:true});
+  }catch{
+    failedMetadata.add(target.id);
+    if(current()){$('sr-chapter-status').textContent='Order could not be saved. Retry before closing the reader.';refreshChapterOrderControls();}
+  }
+}
+function changeChapterOrder(direction){
+  if(!db||!book||!chapter)return;
+  const ordered=reorderStoryChapters(book.chapters,chapter.id,direction);
+  if(!ordered)return;
+  book.chapters=ordered;
+  for(const id of ['chapters','editChapters']){
+    const field=$(id);field.replaceChildren(...ordered.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));field.value=chapter.id;
+  }
+  refreshChapterOrderControls();
+  saveChapterOrder(book);
+}
+$('sr-chapter-earlier').onclick=()=>changeChapterOrder(-1);
+$('sr-chapter-later').onclick=()=>changeChapterOrder(1);
+$('sr-chapter-retry').onclick=()=>{if(db&&book)saveChapterOrder(book);};
 $('title').oninput=()=>{book.title=$('title').value;$('books').selectedOptions[0].text=book.title;cover();save();};
 $('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;$('editChapters').selectedOptions[0].text=chapter.title;cover();save();};
 $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
@@ -567,5 +601,5 @@ setUpDownloads();
 initVolume();
 initAccessibility();
 initDeviceSpeech();
-init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);})
+init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);refreshChapterOrderControls();})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));
