@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 function createAccountSession(createClient,config){
-  let client=null,user=null,expires=0;
+  let client=null,user=null,expires=0,google=null;
   function fresh(){return createClient(config.url,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}});}
   function active(){
     if(!client||!user||Date.now()>=expires){client=null;user=null;expires=0;return null;}
@@ -27,6 +27,23 @@ function createAccountSession(createClient,config){
       return {...user};
     }catch(e){try{await candidate.auth.signOut({scope:"local"});}catch{}throw e;}
   }
+  async function startGoogle(redirectTo,openExternal){
+    if(active()||google)throw Error("Sign out or cancel the current login first.");
+    const candidate=fresh(),flow=createGoogleFlow({client:candidate,projectUrl:config.url,redirectTo,openExternal});
+    google={candidate,flow};
+    try{await flow.start();}catch(e){google=null;throw e;}
+  }
+  function cancelGoogle(){google?.flow.cancel();google=null;}
+  async function finishGoogle(url){
+    const attempt=google;if(!attempt)throw Error("No active Google sign-in.");
+    try{
+      const result=await attempt.flow.finish(url);
+      const expiry=Number(result.session.expires_at)*1000;
+      if(!Number.isFinite(expiry)||expiry<=Date.now()||google!==attempt)throw Error("The session has expired. Sign in again.");
+      client=attempt.candidate;user={id:result.user.id,email:result.user.email||""};expires=expiry;
+      return {...user};
+    }finally{google=null;}
+  }
   function requireSession(){const identity=active();if(!identity)throw Error("Sign in again to manage your profile.");return {client,id:identity.id};}
   async function profile(){
     const {client:current,id}=requireSession();
@@ -45,18 +62,22 @@ function createAccountSession(createClient,config){
     if(error)throw Error("Could not save your username. Try again.");
     return value;
   }
-  return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername};
+  return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername,startGoogle,finishGoogle,cancelGoogle};
 }
 function install(doc){
   const get=id=>doc.getElementById(id),form=get("sr-account-login");
   if(!form)return;
   const status=get("sr-account-status"),email=get("sr-account-email"),password=get("sr-account-password"),guest=get("sr-account-guest"),signed=get("sr-account-signed"),username=get("sr-account-username"),profileForm=get("sr-account-profile");
-  let session=null,busy=false;
+  let session=null,busy=false,waiting=false,deadline=0;
+  const googleButton=get('sr-account-google'),cancelButton=get('sr-account-google-cancel');
+  const supported=!!globalThis.StoryRadioDesktopAuth&&typeof createGoogleFlow==='function';
   const tell=s=>{status.textContent=s;};
   function render(){
     const current=session?.active();guest.hidden=!!current;signed.hidden=!current;
     get("sr-account-identity").textContent=current?.email||"";
-    for(const element of doc.querySelectorAll("[data-sr-account-control]"))element.disabled=busy;
+    for(const element of doc.querySelectorAll("[data-sr-account-control]"))element.disabled=busy||waiting;
+    if(googleButton)googleButton.disabled=!supported||busy||waiting;
+    if(cancelButton){cancelButton.hidden=!waiting;cancelButton.disabled=busy;}
     if(!current){username.value="";password.value="";}
   }
   function getSession(){
@@ -71,8 +92,21 @@ function install(doc){
     try{await work();}catch(e){tell(e instanceof Error&&/^(Could not|Sign in again|Use 3|That username|Account support|The session|Sign out before)/.test(e.message)?e.message:"Account request failed. Check your internet connection and try again.");}
     finally{busy=false;render();}
   }
+  googleButton?.addEventListener("click",()=>run(async()=>{
+    if(!supported||waiting)return;
+    await getSession().startGoogle("http://127.0.0.1:37941/auth-return",url=>globalThis.StoryRadioDesktopAuth.open(url));
+    waiting=true;deadline=Date.now()+600000;tell("Complete Google sign-in in your browser.");
+  }));
+  cancelButton?.addEventListener("click",()=>{if(busy)return;session?.cancelGoogle();waiting=false;render();tell("Google sign-in cancelled.");});
+  doc.defaultView.addEventListener("sr-google-return",event=>{
+    if(!waiting||busy)return;
+    waiting=false;
+    run(async()=>{await getSession().finishGoogle(event.detail);tell("Signed in. Your stories are still local.");try{username.value=await session.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
+  });
+  doc.addEventListener("sr-library-ready",render);
+  doc.defaultView.setInterval(()=>{if(waiting&&!busy&&Date.now()>=deadline){session?.cancelGoogle();waiting=false;render();tell("Google sign-in expired. Try again.");}},1000);
   form.addEventListener("submit",e=>{
-    e.preventDefault();if(busy)return;
+    e.preventDefault();if(busy||waiting)return;
     const address=email.value.trim(),secret=password.value;password.value="";
     run(async()=>{tell("Signing in…");const s=getSession();await s.signIn(address,secret);email.value="";tell("Signed in. Your stories are still local.");try{username.value=await s.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
   });
