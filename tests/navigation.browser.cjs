@@ -34,6 +34,16 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await go('settings');await visible('#prefs');await go('account');await visible('[data-sr-screen="account"]');
    await go('help');await visible('#guide');await page.locator('#sr-route-back').click();await visible('[data-sr-screen="account"]');
    await go('home');await page.locator('#sr-home-import').click();await visible('#sr-import-file');
+   await page.locator('#sr-import-file').setInputFiles({name:'Test import.txt',mimeType:'text/plain',buffer:Buffer.from('Chapter 1\nImported text.\nChapter 2\nSecond section.')});
+   await page.locator('#sr-import-confirm').waitFor({state:'visible'});
+   await page.evaluate(()=>{window.releaseTestLibrary=beginLibraryOperation('test operation');});
+   assert.equal(await page.evaluate(()=>readyForUpdate()),false);
+   await page.locator('#sr-import-confirm').click();assert.match(await page.locator('#sr-import-status').textContent(),/Another library operation/);
+   await page.evaluate(()=>window.releaseTestLibrary());
+   await page.locator('#sr-import-confirm').click();await page.locator('#edit').waitFor({state:'visible'});
+   assert.equal(await page.locator('#text').inputValue(),'Imported text.');assert.equal(await page.locator('#editChapters option').count(),2);
+   await page.evaluate(()=>{if(libraryBusy())throw Error('Import lock not released');});
+   await go('library');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'layout should not overflow horizontally');
    await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);await go('library');
    await page.locator('#books').selectOption({label:'Café story'});
