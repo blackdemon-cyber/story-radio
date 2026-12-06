@@ -12,9 +12,17 @@ function result(request){
   });
 }
 let writeNumber=0, switching=0, metadataWrites=0;
+let libraryOperation=null;
+function beginLibraryOperation(label){
+  if(libraryOperation)return null;
+  const token={label};libraryOperation=token;
+  return ()=>{if(libraryOperation===token)libraryOperation=null;};
+}
+function libraryBusy(){return libraryOperation!==null;}
+function pendingLibrarySaves(){return !!(writes.size||failures.size||metadataWrites||failedMetadata.size);}
 const metadataRecovery=createMetadataRecovery(),failedMetadata=metadataRecovery.failed;
 function readyForUpdate(){
-  if(!db||writes.size||failures.size||metadataWrites||failedMetadata.size)return false;
+  if(!db||libraryBusy()||pendingLibrarySaves())return false;
   checkpoint();return true;
 }
 function savedMessage(){
@@ -535,7 +543,7 @@ function checkpoint(){
 audio.addEventListener('timeupdate',()=>{if(Date.now()-lastCheckpoint>=1000)checkpoint();});
 audio.addEventListener('seeked',checkpoint);
 window.addEventListener('pagehide',checkpoint);
-window.addEventListener('beforeunload',event=>{if(writes.size||failures.size||metadataWrites||failedMetadata.size){event.preventDefault();event.returnValue='';}});
+window.addEventListener('beforeunload',event=>{if(libraryBusy()||pendingLibrarySaves()){event.preventDefault();event.returnValue='';}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
 $('bookmark').onclick=()=>{if(playingChapter){checkpoint();audio.pause();}else showResume();};
 function assignVoice(start,end,name){
