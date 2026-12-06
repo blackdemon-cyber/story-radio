@@ -13,7 +13,7 @@ permissions:
 jobs:
   reader-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,3 +30,11 @@ jobs:
         run: node --test tests/writing-order.test.cjs tests/story-files.test.cjs tests/story-exports.test.cjs tests/metadata-recovery.test.cjs tests/navigation.test.cjs
       - name: Check asset preparation Python syntax
         run: python -m py_compile scripts/prepare.py scripts/prepare_document_export.py
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sr-browser" --no-save --no-package-lock playwright@1.55.0
+          "$RUNNER_TEMP/sr-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test navigation in Chromium at three screen sizes
+        env:
+          SR_PLAYWRIGHT: ${{ runner.temp }}/sr-browser/node_modules/playwright
+        run: node --test tests/navigation.browser.cjs
