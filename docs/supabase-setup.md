@@ -3,6 +3,8 @@
 The existing local reader and guest mode remain available. Account creation does not upload stories. Cloud sync and cloud narration are separate opt-in features and are not enabled by this migration.
 
 ## Owner setup
+
+The owner has created the development project and supplied its public URL and publishable key. These are recorded in `reader/supabase-config.js`. No private credentials are needed or stored. The next owner step is applying the migration in SQL Editor; the client configuration alone does not enable live authentication or cloud synchronisation.
 1. Open https://supabase.com/dashboard, sign in, and create a development project on the Free plan (if available within your quota). Choose a suitable nearby region. Keep the database password in your own password manager.
 2. From the project Connect panel copy the Project URL and the publishable key (sb_publishable_...). Only those public client values are needed for application configuration. Never send the database password, secret key, service_role key, personal password, access token or refresh token to a chat or repository.
 3. Review the profile migration in supabase/migrations/20261206080500_story_radio_profiles.sql. Apply it to the development project only, using SQL Editor or the Supabase CLI, after confirming it is the intended project. Do not run CI fixtures on a hosted project.
