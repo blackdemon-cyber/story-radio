@@ -4,7 +4,7 @@
   let pending=null,reading=false,writing=false,ready=false,exportUrl=null,selection=0,exporting=false;
   const msg=s=>{get("sr-import-status").textContent=s;};
   const out=s=>{get("sr-export-status").textContent=s;};
-  function update(){commit.disabled=!ready||!pending||reading||writing;file.disabled=!ready||writing;get("sr-export-text").disabled=!ready||exporting;}
+  function update(){commit.disabled=!ready||!pending||reading||writing;file.disabled=!ready||reading||writing;get("sr-import-cancel").disabled=writing;get("sr-export-text").disabled=!ready||exporting;}
   function dismiss(){pending=null;review.hidden=true;preview.value="";get("sr-import-name").value="";get("sr-import-count").textContent="";update();}
   function done(tx){return new Promise((resolve,reject)=>{tx.addEventListener("complete",resolve,{once:true});tx.addEventListener("abort",()=>reject(tx.error||Error("Storage write failed.")),{once:true});});}
   file.addEventListener("change",async()=>{
@@ -19,7 +19,7 @@
     }catch(e){if(current===selection)msg("Could not read the file: "+(e?.message||"Try another file."));}
     finally{if(current===selection){reading=false;update();}}
   });
-  get("sr-import-cancel").addEventListener("click",()=>{++selection;reading=false;file.value="";dismiss();msg("Import cancelled. Your library is unchanged.");});
+  get("sr-import-cancel").addEventListener("click",()=>{if(writing)return;++selection;reading=false;file.value="";dismiss();msg("Import cancelled. Your library is unchanged.");});
   commit.addEventListener("click",async()=>{
     if(!ready||!pending||writing)return;
     const story=pending,title=get("sr-import-name").value.trim().slice(0,180)||story.title;
@@ -61,6 +61,6 @@
   get("title").addEventListener("input",()=>{clearExport();out("");});
   get("heading").addEventListener("input",()=>{clearExport();out("");});
   document.addEventListener("sr-library-ready",()=>{ready=true;update();},{once:true});
-  if(db&&book&&chapter)ready=true;update();
+  if(window.srLibraryReady)ready=true;update();
   const online=()=>{get("sr-network").hidden=navigator.onLine!==false;};window.addEventListener("online",online);window.addEventListener("offline",online);online();
 })();
