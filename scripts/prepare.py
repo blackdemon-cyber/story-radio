@@ -56,3 +56,7 @@ with archive('https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-5.4.624.tgz') a
             folder=target/parts[1]
             folder.mkdir(exist_ok=True)
             (folder/parts[2]).write_bytes(pdf.extractfile(member).read())
+
+# Bundle the pinned local PDF exporter, with its licence.
+from prepare_document_export import prepare_pdf_export
+prepare_pdf_export()
