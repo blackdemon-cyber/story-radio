@@ -21,12 +21,12 @@ jobs:
           node-version: '24'
       - name: Check local reader JavaScript syntax
         run: |
-          for f in reader/ui-foundation.js reader/writing-order.js reader/story-files.js reader/story-file-ui.js reader/story-exports.js reader/metadata-recovery.js reader/player.js; do
+          for f in reader/ui-foundation.js reader/writing-order.js reader/story-files.js reader/story-file-ui.js reader/story-exports.js reader/metadata-recovery.js reader/navigation.js reader/accessibility.js reader/player.js; do
             node --check "$f"
           done
       - name: Bundle PDF export dependency
         run: python scripts/prepare_document_export.py
       - name: Run writing, import and export tests
-        run: node --test tests/writing-order.test.cjs tests/story-files.test.cjs tests/story-exports.test.cjs tests/metadata-recovery.test.cjs
+        run: node --test tests/writing-order.test.cjs tests/story-files.test.cjs tests/story-exports.test.cjs tests/metadata-recovery.test.cjs tests/navigation.test.cjs
       - name: Check asset preparation Python syntax
         run: python -m py_compile scripts/prepare.py scripts/prepare_document_export.py
