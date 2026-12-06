@@ -4,6 +4,12 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.File;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.nio.file.Path;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTError;
@@ -15,6 +21,28 @@ import org.json.JSONObject;
 public final class Launcher {
     private static final String BASE="http://127.0.0.1:37941/";
     private static final String ISSUES="https://github.com/blackdemon-cyber/story-radio/issues";
+    private static final String AUTH_RETURN=BASE+"auth-return";
+    private static final String AUTH_PROJECT="https://uguxkbjscjnsfuyzlbwh.supabase.co";
+    private static final AtomicLong authDeadline=new AtomicLong();
+    private static Map<String,String> query(URI uri){
+        Map<String,String> values=new HashMap<>();
+        String raw=uri.getRawQuery();
+        if(raw==null)return values;
+        if(raw.length()>4096)throw new IllegalArgumentException("Invalid query");
+        for(String part:raw.split("&",-1)){
+            String[] pair=part.split("=",2);
+            String key=URLDecoder.decode(pair[0],StandardCharsets.UTF_8);
+            String value=URLDecoder.decode(pair.length==2?pair[1]:"",StandardCharsets.UTF_8);
+            if(values.putIfAbsent(key,value)!=null)throw new IllegalArgumentException("Duplicate parameter");
+        }
+        return values;
+    }
+    private static boolean authorizationUrl(String raw){
+        try{
+            URI uri=URI.create(raw);Map<String,String> q=query(uri);
+            return "https".equals(uri.getScheme())&&"uguxkbjscjnsfuyzlbwh.supabase.co".equals(uri.getHost())&&uri.getPort()==-1&&uri.getUserInfo()==null&&uri.getFragment()==null&&"/auth/v1/authorize".equals(uri.getRawPath())&&"google".equals(q.get("provider"))&&AUTH_RETURN.equals(q.get("redirect_to"))&&"s256".equalsIgnoreCase(q.get("code_challenge_method"))&&q.getOrDefault("code_challenge","").matches("[A-Za-z0-9_-]{43}");
+        }catch(IllegalArgumentException e){return false;}
+    }
     private static String asset(){
         return switch(SWT.getPlatform()){
             case "win32" -> "Story-Radio-Windows-x64.exe";
@@ -22,12 +50,31 @@ public final class Launcher {
             default -> "Story-Radio-Linux-x64.deb";
         };
     }
-    private static HttpServer serve() throws Exception {
+    private static HttpServer serve(java.util.function.Consumer<String> onAuthReturn) throws Exception {
         HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",37941),0);
         server.createContext("/",x->{
             try{
                 String path=x.getRequestURI().getPath();
                 if(Boolean.getBoolean("radio.verify"))System.out.println("Loading "+path);
+                if("/auth-return".equals(path)){
+                    x.getResponseHeaders().set("Cache-Control","no-store");
+                    x.getResponseHeaders().set("Referrer-Policy","no-referrer");
+                    x.getResponseHeaders().set("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'");
+                    if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host"))||!"GET".equals(x.getRequestMethod())||!"/auth-return".equals(x.getRequestURI().getRawPath())||x.getRequestURI().isAbsolute()){
+                        x.sendResponseHeaders(400,-1);return;
+                    }
+                    Map<String,String> q;
+                    try{q=query(x.getRequestURI());}catch(IllegalArgumentException e){x.sendResponseHeaders(400,-1);return;}
+                    String code=q.getOrDefault("code","");
+                    long deadline=authDeadline.get();
+                    if(deadline<=System.currentTimeMillis()||q.containsKey("access_token")||q.containsKey("refresh_token")||code.length()>2048||(code.isEmpty()&&!q.containsKey("error")&&!q.containsKey("error_code"))||!authDeadline.compareAndSet(deadline,0)){
+                        x.sendResponseHeaders(400,-1);return;
+                    }
+                    onAuthReturn.accept(BASE.substring(0,BASE.length()-1)+x.getRequestURI().toASCIIString());
+                    byte[] body="Return to Story Radio to finish signing in.".getBytes(StandardCharsets.UTF_8);
+                    x.getResponseHeaders().set("Content-Type","text/plain; charset=utf-8");
+                    x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);return;
+                }
                 if(path.equals("/"))path="/index.html";
                 if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host")) || !x.getRequestMethod().equals("GET") || path.contains("..") || !path.matches("/[A-Za-z0-9_./-]+")){
                     x.sendResponseHeaders(404,-1);return;
@@ -127,13 +174,28 @@ public final class Launcher {
         Display display=new Display();Shell shell=new Shell(display);HttpServer server=null;
         try{
             shell.setText("Story Radio");shell.setLayout(new FillLayout());shell.setSize(820,800);
-            server=serve();
+            final Browser[] authReader={null};
+            server=serve(callback->display.asyncExec(()->{
+                Browser reader=authReader[0];
+                if(reader==null||reader.isDisposed()||!reader.getUrl().startsWith(BASE))return;
+                reader.execute("window.dispatchEvent(new CustomEvent('sr-google-return',{detail:"+JSONObject.quote(callback)+"}))");
+                shell.forceActive();
+            }));
             Menu bar=new Menu(shell,SWT.BAR);shell.setMenuBar(bar);
             MenuItem root=new MenuItem(bar,SWT.CASCADE);root.setText("Story Radio");
             Menu menu=new Menu(shell,SWT.DROP_DOWN);root.setMenu(menu);
             MenuItem check=new MenuItem(menu,SWT.PUSH);check.setText("Check for updates");
             item(menu,"Open previous browser bookshelf",()->external(shell,BASE));
             Browser reader=new Browser(shell,SWT.getPlatform().equals("win32")?SWT.EDGE:SWT.NONE);
+            authReader[0]=reader;
+            new BrowserFunction(reader,"srWindowsAuthOpen"){
+                @Override public Object function(Object[] args){
+                    if(!reader.getUrl().startsWith(BASE)||args.length!=1||!(args[0] instanceof String url)||!authorizationUrl(url))return false;
+                    authDeadline.set(System.currentTimeMillis()+600000);
+                    if(!org.eclipse.swt.program.Program.launch(url)){authDeadline.set(0);return false;}
+                    return true;
+                }
+            };
             check.addListener(SWT.Selection,e->update(shell,display,check,reader));
             reader.addLocationListener(new LocationAdapter(){
                 public void changing(LocationEvent e){
