@@ -39,3 +39,7 @@ PDF text extraction uses Mozilla PDF.js (pdfjs-dist 5.4.624), Apache-2.0.
 The local build copies the upstream licence into pdfjs/LICENSE and bundled data notices alongside their files.
 https://github.com/mozilla/pdf.js
 https://www.npmjs.com/package/pdfjs-dist/v/5.4.624
+
+PDF generation uses pdf-lib 1.17.1 (MIT licence), bundled in pdf-export/.
+https://github.com/Hopding/pdf-lib
+https://www.npmjs.com/package/pdf-lib/v/1.17.1
