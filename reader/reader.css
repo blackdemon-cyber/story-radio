@@ -45,3 +45,23 @@ textarea{min-height:13em;resize:vertical}.cast-row{margin:.5em 0}.cast-row selec
 #sr-import,#sr-export{margin-top:.75rem}#sr-import-preview,#sr-export-preview{min-height:8rem}#sr-import-status,#sr-export-status{color:var(--muted);font-size:.9em;margin:.5rem 0}#sr-export-download{display:inline-flex;align-items:center;min-height:44px}#sr-network{margin-top:.75rem;padding:.75rem;border:1px solid var(--line);border-radius:12px;background:var(--wash)}
 
 #sr-metadata-recovery{border:1px solid var(--line);border-radius:var(--sr-radius16,16px);padding:1rem;background:var(--sr-color-warning,#F3E9D6);color:#292338;margin-bottom:1rem}body.contrast #sr-metadata-recovery{background:white;color:black}#sr-metadata-recovery button{margin:.3em .3em .3em 0}#sr-metadata-recovery textarea{min-height:6rem}
+
+/* Route visibility is separate from the reader's own hidden/playing state. */
+[data-sr-inactive]{display:none!important}
+.sr-route-heading{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin:0 0 .7rem}
+.sr-route-heading h2{font-size:1.45em;letter-spacing:-.02em}
+#sr-route-status{flex-basis:100%;color:var(--muted);font-size:.88em}
+#sr-route-status:empty{display:none}
+.sr-nav [aria-current="page"]{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+.sr-route-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
+.sr-route-actions button{flex:1 1 9rem}
+.sr-home-actions{margin-top:1rem}
+.sr-discover-results,.sr-voice-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;margin:.75rem 0}
+.sr-discover-card,.sr-voice-card{min-width:0;padding:1rem;border:1px solid var(--line);border-radius:var(--sr-radius12);background:var(--card)}
+.sr-discover-card h3,.sr-voice-card h3{font-size:1em;margin:0}
+.sr-voice-card p{font-size:.88em;color:var(--muted)}
+.sr-voice-card [aria-pressed="true"]{background:var(--wash);font-weight:650}
+#voiceSettings{margin-top:.5rem}
+@media(min-width:64rem){main{grid-template-rows:auto;align-items:start}.sr-nav{grid-row:1/span 20;max-height:calc(100dvh - 2rem);overflow-y:auto}}
+@media(max-width:40rem){.sr-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:25rem){.sr-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
