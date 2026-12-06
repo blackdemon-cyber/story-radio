@@ -1,0 +1,41 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path');
+const {chromium}=require(process.env.SR_PLAYWRIGHT||'playwright');
+const root=path.resolve(__dirname,'../reader');
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.mjs':'text/javascript'};
+async function serve(req,res){
+ try{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+ if(!file.startsWith(root+path.sep))throw Error('path');
+ const bytes=await fs.readFile(file);res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(bytes);
+ }catch{res.writeHead(404);res.end('Not found');}
+}
+test('real reader navigation, local library and persistence on desktop, tablet and mobile',async()=>{
+ const server=http.createServer(serve);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true});const base='http://127.0.0.1:'+server.address().port;
+ try{
+  for(const viewport of [{width:1440,height:900},{width:800,height:1100},{width:390,height:844}]){
+   const context=await browser.newContext({viewport}),page=await context.newPage();const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(base+'/');await page.waitForFunction(()=>window.srLibraryReady===true);
+   const go=async route=>{await page.locator('[data-sr-route="'+route+'"]').click();await page.waitForFunction(r=>document.getElementById('sr-main').dataset.srCurrent===r,route);assert.equal(await page.locator('[data-sr-route="'+route+'"]').getAttribute('aria-current'),'page');};
+   const visible=async selector=>assert.ok(await page.locator(selector).isVisible(),selector+' should be visible');
+   const hidden=async selector=>assert.ok(!(await page.locator(selector).isVisible()),selector+' should be hidden');
+   await visible('.hero');await go('library');await visible('#books');await hidden('.hero');
+   await page.locator('#newBook').click();await visible('#edit');await page.locator('#title').fill('Café story');await page.locator('#text').fill('First chapter text.');
+   await page.waitForFunction(()=>document.getElementById('save').textContent==='Saved on this device');
+   await go('discover');await page.locator('#sr-discover-query').fill('cafe');assert.equal(await page.locator('#sr-discover-results article').count(),1);
+   await page.locator('#sr-discover-results article button').filter({hasText:'Edit'}).click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');
+   await go('voices');await visible('#sr-voice-cards');assert.equal(await page.locator('[data-sr-voice-preview]').count(),6);assert.equal(await page.locator('[data-sr-use-voice="af_heart"]').isDisabled(),true);
+   await page.locator('[data-sr-use-voice="bm_george"]').click();assert.equal(await page.locator('[data-sr-use-voice="bm_george"]').getAttribute('aria-pressed'),'true');
+   await page.waitForFunction(()=>document.getElementById('save').textContent==='Saved on this device');
+   await go('listen');await visible('#listen');await hidden('#edit');
+   await go('settings');await visible('#prefs');await go('account');await visible('[data-sr-screen="account"]');
+   await go('help');await visible('#guide');await page.locator('#sr-route-back').click();await visible('[data-sr-screen="account"]');
+   await go('home');await page.locator('#sr-home-import').click();await visible('#sr-import-file');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'layout should not overflow horizontally');
+   await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);await go('library');
+   await page.locator('#books').selectOption({label:'Café story'});
+   await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');
+   assert.deepEqual(errors,[]);await context.close();
+  }
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
