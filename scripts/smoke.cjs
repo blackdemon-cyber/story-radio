@@ -195,9 +195,13 @@ const assert=require('node:assert/strict');
       book.title='Winter';book.image='data:image/png;base64,AA==';book.cast=[{name:'Maya',voice:'bf_emma'}];
       book.narrator='am_puck';chapter.text='Snow fell. '.repeat(7500);chapter.ranges=[{start:0,end:4,name:'Maya'}];
       save();saveText();localWrite('time-'+chapter.id,123);
-      $('exportShelf').click();
     });
-    await fresh.waitForFunction(()=>$('transferStatus').textContent.startsWith('Backup saved'));
+    await go('settings',fresh);
+    await expandFresh('transfer');
+    // A backup must never read an incomplete transaction.
+    await fresh.waitForFunction(()=>!pendingLibrarySaves()&&!libraryBusy());
+    await fresh.locator('#exportShelf').click();
+    await fresh.waitForFunction(()=>$('transferStatus').textContent.startsWith('Backup saved')&&!libraryBusy());
     assert.ok(chunks.length>1);
     await fresh.evaluate(async()=>{
       db.close();await result(indexedDB.deleteDatabase('story-radio-native'));localStorage.clear();
@@ -258,7 +262,7 @@ const assert=require('node:assert/strict');
     await fresh.locator('#text').fill('Keep this unsaved paragraph.');
     await fresh.locator('#unsaved').waitFor();
     await fresh.locator('#title').fill('Winter edited');
-    await fresh.waitForFunction(()=>$('save').textContent==='Unsaved writing needs attention.');
+    await fresh.waitForFunction(()=>$('save').textContent==='Unsaved writing or book settings need attention.');
     assert.equal(await fresh.locator('#unsaved').isVisible(),true);
     await fresh.getByRole('button',{name:'Retry save'}).click();
     await fresh.locator('#unsaved').waitFor({state:'hidden'});
