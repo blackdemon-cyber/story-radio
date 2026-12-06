@@ -41,3 +41,18 @@ with urllib.request.urlopen(notices_url,timeout=90) as reply:
         legal.mkdir(exist_ok=True)
         for filename in ('LICENSE.txt','ThirdPartyNotices.txt'):
             (legal/('ONNX-'+filename)).write_bytes(notices.read(filename))
+
+# PDF text extraction is bundled locally; users' documents are never sent to npm.
+# Pin the upstream package and copy only the known modules and data directories.
+with archive('https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-5.4.624.tgz') as pdf:
+    target=ROOT/'pdfjs'
+    target.mkdir(exist_ok=True)
+    for name in ('pdf.mjs','pdf.worker.mjs'):
+        (target/name).write_bytes(pdf.extractfile('package/legacy/build/'+name).read())
+    (target/'LICENSE').write_bytes(pdf.extractfile('package/LICENSE').read())
+    for member in pdf.getmembers():
+        parts=pathlib.PurePosixPath(member.name).parts
+        if member.isfile() and len(parts)==3 and parts[0]=='package' and parts[1] in ('cmaps','standard_fonts','wasm'):
+            folder=target/parts[1]
+            folder.mkdir(exist_ok=True)
+            (folder/parts[2]).write_bytes(pdf.extractfile(member).read())
