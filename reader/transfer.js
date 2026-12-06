@@ -43,7 +43,10 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
     };
   }
   $('exportShelf').onclick=async()=>{
-    if(busy)return;busy=true;
+    if(busy)return;
+    if(pendingLibrarySaves()){note('Finish saving or recover unsaved changes before backing up.');return;}
+    const release=beginLibraryOperation('bookshelf backup');if(!release){note('Another library operation is in progress.');return;}
+    busy=true;
     try{
       checkpoint();
       if(writes.size||failures.size||metadataWrites||failedMetadata.size){note('Finish saving or retry and copy unsaved chapters and book settings before making a backup.');return;}
@@ -64,7 +67,7 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
       const url=URL.createObjectURL(blob),link=document.createElement('a');
       link.href=url;link.download='Story-Radio-bookshelf.json';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);note('Bookshelf exported. Keep this file with your personal documents.');
-    }catch{note('Export failed. Your bookshelf is still here.');}finally{busy=false;}
+    }catch{note('Export failed. Your bookshelf is still here.');}finally{release();busy=false;}
   };
   $('importShelf').onchange=async event=>{
     const file=event.target.files[0];if(!file)return;
@@ -107,7 +110,9 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
   }
   $('confirmRestore').onclick=async()=>{
     if(!pendingBackup||busy)return;
-    busy=true;
+    if(pendingLibrarySaves()){note('Finish saving or recover unsaved changes before restoring.');return;}
+    const release=beginLibraryOperation('bookshelf restore');if(!release){note('Another library operation is in progress.');return;}
+    busy=true;const origin=switching;
     const data=pendingBackup;dismissReview();
     try{
       const tx=db.transaction(['books','texts','shelf'],'readwrite');
@@ -141,12 +146,14 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
         const b=added.find(b=>b.id===last.book),c=b.chapters.find(c=>c.id===last.chapter);
         localWrite('lastPlayed',last);lastPlayed={...last,title:b.title,heading:c.title,image:b.image,colour:b.colour};
       }
-      if(added.length){
+      if(added.length&&switching===origin){
         const selection=getSetting('selection',{});
         const active=added.find(b=>b.id===selection.book);
         await selectBook(active?.id||added[0].id,active?selection.chapter:null);
+      }else if(added.length){
+        $('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));$('books').value=book.id;
       }
       note('Imported '+added.length+(added.length===1?' book. Skipped ':' books. Skipped ')+(data.library.length-added.length)+' already on this device.');
-    }catch{note('Could not complete restore. Check device storage and try again.');}finally{busy=false;}
+    }catch{note('Could not complete restore. Check device storage and try again.');}finally{release();busy=false;}
   };
 }
