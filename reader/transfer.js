@@ -46,7 +46,7 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
     if(busy)return;busy=true;
     try{
       checkpoint();
-      if(failures.size){note('Retry or copy the unsaved chapters before making a backup.');return;}
+      if(writes.size||failures.size||metadataWrites||failedMetadata.size){note('Finish saving or retry and copy unsaved chapters and book settings before making a backup.');return;}
       const tx=db.transaction(['books','texts']);
       const texts=tx.objectStore('texts');
       const [library,keys,values]=await Promise.all([result(tx.objectStore('books').getAll()),result(texts.getAllKeys()),result(texts.getAll())]);
