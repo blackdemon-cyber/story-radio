@@ -12,17 +12,41 @@ function result(request){
   });
 }
 let writeNumber=0, switching=0, metadataWrites=0;
-const failedMetadata=new Set();
+const metadataRecovery=createMetadataRecovery(),failedMetadata=metadataRecovery.failed;
 function readyForUpdate(){
   if(!db||writes.size||failures.size||metadataWrites||failedMetadata.size)return false;
   checkpoint();return true;
 }
-function reportWrite(tx,id){
-  metadataWrites++;
-  const n=++writeNumber;
-  $('save').textContent='Saving…';
-  tx.oncomplete=()=>{metadataWrites--;failedMetadata.delete(id);if(n===writeNumber)$('save').textContent=failures.size?'Unsaved writing needs attention.':'Saved on this device';};
-  tx.onabort=()=>{metadataWrites--;failedMetadata.add(id);$('save').textContent='Save failed. Keep this reader open and copy your latest edits.';};
+function savedMessage(){
+  if(failures.size||failedMetadata.size)return 'Unsaved writing or book settings need attention.';
+  if(writes.size||metadataWrites)return 'Saving…';
+  return 'Saved on this device';
+}
+function displayMetadataFailures(){
+  const list=$('sr-metadata-list');$('sr-metadata-recovery').hidden=!failedMetadata.size;list.replaceChildren();
+  for(const id of failedMetadata){
+    const entry=metadataRecovery.entries.get(id);if(!entry)continue;
+    const row=document.createElement('div'),label=document.createElement('strong'),retry=document.createElement('button'),copy=document.createElement('button');
+    label.textContent=(entry.snapshot.title||'Untitled book')+' ';retry.type='button';copy.type='button';retry.textContent=entry.inFlight?'Retrying…':'Retry book save';retry.disabled=entry.inFlight;
+    retry.onclick=()=>{const latest=metadataRecovery.entries.get(id);if(latest&&!latest.inFlight)save(book?.id===id?book:latest.snapshot);};
+    copy.textContent='Copy book settings';
+    copy.onclick=async()=>{
+      const latest=metadataRecovery.entries.get(id);if(!latest)return;
+      const text=JSON.stringify({format:'story-radio-metadata-recovery-1',book:latest.snapshot},null,2);
+      try{await navigator.clipboard.writeText(text);copy.textContent='Copied';}
+      catch{const field=document.createElement('textarea');field.readOnly=true;field.value=text;field.setAttribute('aria-label','Unsaved book metadata JSON');row.append(field);field.focus();field.select();}
+    };
+    row.append(label,retry,copy);list.append(row);
+  }
+}
+function reportWrite(tx,entry){
+  metadataWrites++;const n=++writeNumber;
+  $('save').textContent='Saving…';displayMetadataFailures();
+  const finish=success=>{metadataWrites--;const latest=metadataRecovery.settle(entry,success);
+    if(latest){displayMetadataFailures();if(book?.id===entry.id)refreshChapterOrderControls();}
+    if(n===writeNumber||latest&&!success)$('save').textContent=savedMessage();
+  };
+  tx.oncomplete=()=>finish(true);tx.onabort=()=>finish(false);
 }
 const writes=new Map(), failures=new Map();
 let editingSession=false;
@@ -56,7 +80,7 @@ function writeChapter(id,entry){
     tx.oncomplete=()=>{
       if(writes.get(id)!==entry)return;
       writes.delete(id);if(failures.delete(id))displayFailures();
-      if(n===writeNumber)$('save').textContent=failures.size?'Unsaved writing needs attention.':'Saved on this device';
+      if(n===writeNumber)$('save').textContent=savedMessage();
     };
   }catch{failed();}
 }
@@ -78,15 +102,25 @@ function metadata(b){
   return {...b,chapters:b.chapters.map(({id,title})=>({id,title}))};
 }
 function save(target=book){
-  if(!db){$('save').textContent='Storage unavailable. Keep a copy of your text.';return;}
-  const tx=db.transaction(['books','shelf'],'readwrite');
-  tx.objectStore('books').put(metadata(target));
-  const summary={id:target.id,title:target.title};
-  tx.objectStore('shelf').put(summary);
+  if(!target)return null;
+  const snapshot=JSON.parse(JSON.stringify(metadata(target)));
+  const entry=metadataRecovery.begin(target.id,snapshot),summary={id:target.id,title:target.title};
   const index=books.findIndex(item=>item.id===target.id);
   if(index>=0)books[index]=summary;else books.push(summary);
-  reportWrite(tx,target.id);
-  return tx;
+  let tx;
+  try{
+    if(!db)throw Error('Storage unavailable');
+    tx=db.transaction(['books','shelf'],'readwrite');
+    tx.objectStore('books').put(snapshot);
+    tx.objectStore('shelf').put(summary);
+    reportWrite(tx,entry);
+    return tx;
+  }catch{
+    if(tx)try{tx.abort();}catch{}
+    metadataRecovery.settle(entry,false);displayMetadataFailures();
+    $('save').textContent='Book settings could not be saved. Keep this reader open and retry.';
+    return null;
+  }
 }
 let preparationTimer;
 function backgroundPreparation(active){
@@ -178,9 +212,13 @@ function show(){
 async function selectBook(id,preferred){
   const token=++switching;
   stop();
-  const next=await result(db.transaction('books').objectStore('books').get(id));
-  if(token!==switching||!next)return;
+  const stored=await result(db.transaction('books').objectStore('books').get(id));
+  if(token!==switching)return;
+  const recovery=metadataRecovery.entries.get(id);
+  const next=recovery?JSON.parse(JSON.stringify(recovery.snapshot)):stored;
+  if(!next)return;
   const choice=next.chapters.find(c=>c.id===(preferred||localRead('chapter-'+id,'')))||next.chapters[0];
+  if(!choice)return;
   const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
   if(token!==switching)return;
   book=next; chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)}; show();
@@ -247,7 +285,6 @@ function saveChapterOrder(target){
     tx.addEventListener('complete',()=>{if(current()){if(!metadataWrites&&!failedMetadata.has(target.id))$('sr-chapter-status').textContent='Chapter order saved.';refreshChapterOrderControls();}},{once:true});
     tx.addEventListener('abort',()=>{if(current()){$('sr-chapter-status').textContent='Order could not be saved. Retry before closing the reader.';refreshChapterOrderControls();}},{once:true});
   }catch{
-    failedMetadata.add(target.id);
     if(current()){$('sr-chapter-status').textContent='Order could not be saved. Retry before closing the reader.';refreshChapterOrderControls();}
   }
 }
@@ -496,6 +533,7 @@ function checkpoint(){
 audio.addEventListener('timeupdate',()=>{if(Date.now()-lastCheckpoint>=1000)checkpoint();});
 audio.addEventListener('seeked',checkpoint);
 window.addEventListener('pagehide',checkpoint);
+window.addEventListener('beforeunload',event=>{if(writes.size||failures.size||metadataWrites||failedMetadata.size){event.preventDefault();event.returnValue='';}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
 $('bookmark').onclick=()=>{if(playingChapter){checkpoint();audio.pause();}else showResume();};
 function assignVoice(start,end,name){
