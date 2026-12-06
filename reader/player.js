@@ -649,5 +649,5 @@ setUpDownloads();
 initVolume();
 initAccessibility();
 initDeviceSpeech();
-init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);refreshChapterOrderControls();window.srLibraryReady=true;document.dispatchEvent(new Event('sr-library-ready'));})
+init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>{if(!el.closest('[data-sr-screen="account"]'))el.disabled=false;});refreshChapterOrderControls();window.srLibraryReady=true;document.dispatchEvent(new Event('sr-library-ready'));})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));
