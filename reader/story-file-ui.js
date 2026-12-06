@@ -22,6 +22,8 @@
   get("sr-import-cancel").addEventListener("click",()=>{if(writing)return;++selection;reading=false;file.value="";dismiss();msg("Import cancelled. Your library is unchanged.");});
   commit.addEventListener("click",async()=>{
     if(!ready||!pending||writing)return;
+    if(pendingLibrarySaves()){msg('Finish saving or recover unsaved edits before importing.');return;}
+    const release=beginLibraryOperation('story import');if(!release){msg('Another library operation is in progress. Try again when it finishes.');return;}
     const story=pending,title=get("sr-import-name").value.trim().slice(0,180)||story.title;
     writing=true;update();msg("Saving a new story…");const before=switching;
     let saved=false;
@@ -35,12 +37,12 @@
       if(switching===before){await selectBook(target.id,target.chapters[0].id);if(book?.id===target.id)view(true);}
       file.value="";dismiss();msg("Story imported. Your original file and existing books are unchanged.");
     }catch(e){if(saved){file.value="";dismiss();msg("Story saved. Reopen the library to display it.");}else msg("Import not saved. Check available storage and retry. Existing books are unchanged.");}
-    finally{writing=false;update();}
+    finally{release();writing=false;update();}
   });
   function clearExport(){++exportGeneration;if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}const link=get("sr-export-download");link.hidden=true;link.removeAttribute("href");get("sr-export-preview").hidden=true;get("sr-export-preview").value="";}
   get("sr-export-text").addEventListener("click",async()=>{
     if(!ready||exporting||!book)return;clearExport();
-    if(writes.size||failures.size||metadataWrites||failedMetadata.size){out("Save or recover unsaved edits before exporting.");return;}
+    if(libraryBusy()||pendingLibrarySaves()){out("Finish library operations and save or recover unsaved edits before exporting.");return;}
     exporting=true;update();out("Preparing saved story…");const target=book.id,version=switching,generation=exportGeneration,format=get("sr-export-format").value;
     try{
       const tx=db.transaction(["books","texts"],"readonly"),saved=await result(tx.objectStore("books").get(target));
