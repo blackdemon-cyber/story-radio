@@ -15,7 +15,7 @@ function splitStoryChapters(raw,markdown=false){
   const text=normaliseStoryText(raw);
   if(!text)throw Error("No readable text was found.");
   const chapters=[];let title="Chapter 1",lines=[];
-  const push=()=>{const body=lines.join("\n").trim();if(body)chapters.push({title,text:body});lines=[];};
+  const push=()=>{const body=lines.join("\n").trim();if(body||title!=="Chapter 1")chapters.push({title,text:body});lines=[];};
   for(const line of text.split("\n")){
     const match=markdown?line.match(/^\s{0,3}#{1,2}\s+(.{1,160}?)\s*#*\s*$/u):line.match(/^\s*((?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\b[^\n]{0,110})?)\s*$/iu);
     if(match&&chapters.length<999){push();title=match[1].trim();}else lines.push(line);
