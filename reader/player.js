@@ -601,5 +601,5 @@ setUpDownloads();
 initVolume();
 initAccessibility();
 initDeviceSpeech();
-init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);refreshChapterOrderControls();})
+init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);refreshChapterOrderControls();document.dispatchEvent(new Event('sr-library-ready'));})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));
