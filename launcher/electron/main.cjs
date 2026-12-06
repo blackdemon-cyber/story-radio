@@ -1,4 +1,4 @@
-const {app,BrowserWindow,Menu,dialog,shell}=require('electron');
+const {app,BrowserWindow,Menu,dialog,shell,ipcMain}=require('electron');
 const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -92,12 +92,19 @@ async function launch(){
     res.on('close',()=>stream.destroy());
   });
   await new Promise((ok,no)=>server.once('error',no).listen(37941,'127.0.0.1',ok));
-  win=new BrowserWindow({width:820,height:800,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  win=new BrowserWindow({width:820,height:800,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'auth-preload.cjs')}});
   const report='https://github.com/'+repo+'/issues';
   function link(url){if(url===report||url.startsWith(report+'/')){void shell.openExternal(url);return;}
     try{const u=new URL(url);if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!u.searchParams.get('code_challenge'))return;
     authDeadline=Date.now()+600000;void shell.openExternal(u.href).catch(()=>{authDeadline=0;});}catch{}
   }
+  ipcMain.handle('sr-auth-open',async(event,url)=>{
+    if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||new URL(event.senderFrame.url).origin!==origin)throw Error('Invalid sender');
+    const u=new URL(url);
+    if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!u.searchParams.get('code_challenge'))throw Error('Invalid authentication destination');
+    authDeadline=Date.now()+600000;
+    try{await shell.openExternal(u.href);}catch(e){authDeadline=0;throw e;}
+  });
   win.webContents.setWindowOpenHandler(({url})=>{link(url);return {action:'deny'};});
   win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin){e.preventDefault();link(url);}});
   Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'Story Radio',submenu:[{label:'Check for updates',click:checkUpdate},{label:'Open previous browser bookshelf',click:()=>shell.openExternal(origin)},{role:'quit'}]},{role:'editMenu'},{role:'viewMenu',submenu:[{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]}]));
