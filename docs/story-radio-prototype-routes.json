@@ -1,0 +1,4045 @@
+{
+  "description": "Native Figma prototype navigation manifest; example click states, not implemented app routes. Coordinates may be relative to the source parent.",
+  "figmaFile": "https://www.figma.com/design/DGfn7HBkfZBMq21BSTZC6z/Untitled",
+  "frames": 74,
+  "clicks": 269,
+  "timed": 1,
+  "missing": [],
+  "unreachable": [],
+  "flows": [
+    {
+      "nodeId": "63:1554",
+      "name": "First launch • Sign in or guest"
+    },
+    {
+      "nodeId": "59:848",
+      "name": "Story Radio • Mobile"
+    },
+    {
+      "nodeId": "60:2274",
+      "name": "Desktop PC"
+    },
+    {
+      "nodeId": "60:2339",
+      "name": "Laptop reader"
+    },
+    {
+      "nodeId": "60:2397",
+      "name": "Tablet landscape"
+    },
+    {
+      "nodeId": "60:2461",
+      "name": "Tablet portrait"
+    },
+    {
+      "nodeId": "60:2091",
+      "name": "Earlier account choice concept"
+    },
+    {
+      "nodeId": "75:1507",
+      "name": "Writing studio"
+    },
+    {
+      "nodeId": "75:1595",
+      "name": "Recovery • empty"
+    },
+    {
+      "nodeId": "75:1609",
+      "name": "Recovery • offline"
+    },
+    {
+      "nodeId": "75:1623",
+      "name": "Recovery • failed"
+    },
+    {
+      "nodeId": "75:1637",
+      "name": "Recovery • low"
+    },
+    {
+      "nodeId": "75:1651",
+      "name": "Recovery • badfile"
+    }
+  ],
+  "manifest": [
+    {
+      "id": "59:848",
+      "name": "Prototype V1 / 01 Home",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "discover tab",
+          "node": "60:2490",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            104,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "library tab",
+          "node": "60:2491",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            194,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "settings tab",
+          "node": "60:2492",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            284,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "Mini player",
+          "node": "60:2493",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            16,
+            680,
+            358,
+            66
+          ]
+        },
+        {
+          "control": "Continue listening card",
+          "node": "60:2505",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            160,
+            342,
+            214
+          ]
+        },
+        {
+          "control": "Import story",
+          "node": "60:2506",
+          "trigger": "ON_CLICK",
+          "target": "60:1245",
+          "bounds": [
+            24,
+            389,
+            166,
+            48
+          ]
+        },
+        {
+          "control": "Discover",
+          "node": "60:2507",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            200,
+            389,
+            166,
+            48
+          ]
+        },
+        {
+          "control": "Recent Quiet Hours",
+          "node": "60:2508",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            459,
+            166,
+            180
+          ]
+        },
+        {
+          "control": "See all",
+          "node": "60:2509",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            280,
+            459,
+            88,
+            25
+          ]
+        },
+        {
+          "control": "Explore recommendations",
+          "node": "60:2510",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            24,
+            642,
+            342,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "id": "59:943",
+      "name": "Prototype V1 / 02 Library",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "home tab",
+          "node": "60:2494",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            14,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "discover tab",
+          "node": "60:2495",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            104,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "settings tab",
+          "node": "60:2496",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            284,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "Mini player",
+          "node": "60:2497",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            16,
+            680,
+            358,
+            66
+          ]
+        },
+        {
+          "control": "The Quiet Hours",
+          "node": "60:2511",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            416,
+            165,
+            190
+          ]
+        },
+        {
+          "control": "Import",
+          "node": "60:2512",
+          "trigger": "ON_CLICK",
+          "target": "60:1245",
+          "bounds": [
+            276,
+            70,
+            90,
+            40
+          ]
+        },
+        {
+          "control": "Collections",
+          "node": "60:2513",
+          "trigger": "ON_CLICK",
+          "target": "60:1148",
+          "bounds": [
+            24,
+            284,
+            165,
+            56
+          ]
+        },
+        {
+          "control": "Downloads",
+          "node": "60:2514",
+          "trigger": "ON_CLICK",
+          "target": "60:1208",
+          "bounds": [
+            201,
+            284,
+            165,
+            56
+          ]
+        },
+        {
+          "control": "History",
+          "node": "60:2515",
+          "trigger": "ON_CLICK",
+          "target": "60:1187",
+          "bounds": [
+            24,
+            345,
+            70,
+            34
+          ]
+        },
+        {
+          "control": "Favourites",
+          "node": "60:2516",
+          "trigger": "ON_CLICK",
+          "target": "60:1148",
+          "bounds": [
+            100,
+            345,
+            90,
+            34
+          ]
+        },
+        {
+          "control": "Smart Story Search",
+          "node": "60:2517",
+          "trigger": "ON_CLICK",
+          "target": "60:1228",
+          "bounds": [
+            24,
+            194,
+            220,
+            30
+          ]
+        },
+        {
+          "control": "Writing studio",
+          "node": "75:1809",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            124,
+            385,
+            130,
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:854",
+      "name": "Prototype V1 / 03 Discover",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "home tab",
+          "node": "60:2498",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            14,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "library tab",
+          "node": "60:2499",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            194,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "settings tab",
+          "node": "60:2500",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            284,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "Mini player",
+          "node": "60:2501",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            16,
+            680,
+            358,
+            66
+          ]
+        },
+        {
+          "control": "Describe a story",
+          "node": "60:2518",
+          "trigger": "ON_CLICK",
+          "target": "60:1228",
+          "bounds": [
+            24,
+            230,
+            342,
+            196
+          ]
+        },
+        {
+          "control": "Smart search shortcut",
+          "node": "60:2519",
+          "trigger": "ON_CLICK",
+          "target": "60:1228",
+          "bounds": [
+            220,
+            70,
+            146,
+            48
+          ]
+        },
+        {
+          "control": "Advanced filters",
+          "node": "60:2520",
+          "trigger": "ON_CLICK",
+          "target": "60:2152",
+          "bounds": [
+            24,
+            194,
+            140,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:938",
+      "name": "Prototype V1 / 04 Settings",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "home tab",
+          "node": "60:2502",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            14,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "discover tab",
+          "node": "60:2503",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            104,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "library tab",
+          "node": "60:2504",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            194,
+            762,
+            90,
+            70
+          ]
+        },
+        {
+          "control": "Appearance",
+          "node": "60:2566",
+          "trigger": "ON_CLICK",
+          "target": "60:2196",
+          "bounds": [
+            24,
+            288,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Reading and accessibility",
+          "node": "60:2567",
+          "trigger": "ON_CLICK",
+          "target": "60:2003",
+          "bounds": [
+            24,
+            349,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Audio and voice studio",
+          "node": "60:2568",
+          "trigger": "ON_CLICK",
+          "target": "75:1697",
+          "bounds": [
+            24,
+            410,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Account and sync",
+          "node": "60:2569",
+          "trigger": "ON_CLICK",
+          "target": "75:1665",
+          "bounds": [
+            24,
+            490,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Storage",
+          "node": "60:2570",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            551,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Privacy",
+          "node": "60:2571",
+          "trigger": "ON_CLICK",
+          "target": "60:2033",
+          "bounds": [
+            24,
+            612,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Guest account",
+          "node": "60:2572",
+          "trigger": "ON_CLICK",
+          "target": "75:1665",
+          "bounds": [
+            24,
+            195,
+            342,
+            64
+          ]
+        },
+        {
+          "control": "Help and support",
+          "node": "75:1814",
+          "trigger": "ON_CLICK",
+          "target": "75:1713",
+          "bounds": [
+            24,
+            673,
+            342,
+            58
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:994",
+      "name": "Prototype V1 / 05 Book details",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2523",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "chapters tab",
+          "node": "60:2524",
+          "trigger": "ON_CLICK",
+          "target": "60:1082",
+          "bounds": [
+            110,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "bookmarks tab",
+          "node": "60:2525",
+          "trigger": "ON_CLICK",
+          "target": "60:1106",
+          "bounds": [
+            195,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "bookcast tab",
+          "node": "60:2526",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            281,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "Continue reading",
+          "node": "60:2539",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            482,
+            166,
+            46
+          ]
+        },
+        {
+          "control": "Resume listening",
+          "node": "60:2540",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            200,
+            482,
+            166,
+            46
+          ]
+        },
+        {
+          "control": "Audiobook and downloads",
+          "node": "60:2541",
+          "trigger": "ON_CLICK",
+          "target": "60:1883",
+          "bounds": [
+            24,
+            679,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Edit book details",
+          "node": "60:2542",
+          "trigger": "ON_CLICK",
+          "target": "60:1276",
+          "bounds": [
+            170,
+            326,
+            185,
+            28
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1028",
+      "name": "Prototype V1 / 06 Reader",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2548",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Listen from here",
+          "node": "60:2550",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            725,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Contents",
+          "node": "60:2551",
+          "trigger": "ON_CLICK",
+          "target": "60:1082",
+          "bounds": [
+            24,
+            780,
+            105,
+            42
+          ]
+        },
+        {
+          "control": "Text settings",
+          "node": "60:2552",
+          "trigger": "ON_CLICK",
+          "target": "60:2003",
+          "bounds": [
+            130,
+            780,
+            120,
+            42
+          ]
+        },
+        {
+          "control": "Bookmarks",
+          "node": "60:2553",
+          "trigger": "ON_CLICK",
+          "target": "60:1106",
+          "bounds": [
+            250,
+            780,
+            116,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1050",
+      "name": "Prototype V1 / 07 Audio player",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2549",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Read along",
+          "node": "60:2554",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            713,
+            166,
+            46
+          ]
+        },
+        {
+          "control": "Voice Studio",
+          "node": "60:2555",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            200,
+            713,
+            166,
+            46
+          ]
+        },
+        {
+          "control": "Chapters",
+          "node": "60:2556",
+          "trigger": "ON_CLICK",
+          "target": "60:1082",
+          "bounds": [
+            254,
+            660,
+            112,
+            34
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1082",
+      "name": "Prototype V1 / 08 Book chapters",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2527",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "book tab",
+          "node": "60:2528",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "bookmarks tab",
+          "node": "60:2529",
+          "trigger": "ON_CLICK",
+          "target": "60:1106",
+          "bounds": [
+            195,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "bookcast tab",
+          "node": "60:2530",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            281,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "Resume current chapter",
+          "node": "60:2543",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            572,
+            342,
+            66
+          ]
+        },
+        {
+          "control": "Generate more audio",
+          "node": "60:2544",
+          "trigger": "ON_CLICK",
+          "target": "60:1883",
+          "bounds": [
+            24,
+            758,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1106",
+      "name": "Prototype V1 / 09 Bookmarks",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2531",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "book tab",
+          "node": "60:2532",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "chapters tab",
+          "node": "60:2533",
+          "trigger": "ON_CLICK",
+          "target": "60:1082",
+          "bounds": [
+            110,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "bookcast tab",
+          "node": "60:2534",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            281,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "Open current bookmarked passage",
+          "node": "60:2545",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            332,
+            342,
+            124
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1124",
+      "name": "Prototype V1 / 10 Book cast",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2535",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "book tab",
+          "node": "60:2536",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "chapters tab",
+          "node": "60:2537",
+          "trigger": "ON_CLICK",
+          "target": "60:1082",
+          "bounds": [
+            110,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "bookmarks tab",
+          "node": "60:2538",
+          "trigger": "ON_CLICK",
+          "target": "60:1106",
+          "bounds": [
+            195,
+            123,
+            86,
+            42
+          ]
+        },
+        {
+          "control": "Open Character Voice Studio",
+          "node": "60:2546",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            24,
+            724,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Rescan characters",
+          "node": "60:2547",
+          "trigger": "ON_CLICK",
+          "target": "60:1373",
+          "bounds": [
+            24,
+            779,
+            342,
+            33
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1148",
+      "name": "Prototype V1 / 11 Collections",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2557",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Favourite book",
+          "node": "60:2558",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            640,
+            342,
+            74
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1187",
+      "name": "Prototype V1 / 12 History",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2559",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Find by plot",
+          "node": "60:2560",
+          "trigger": "ON_CLICK",
+          "target": "60:1228",
+          "bounds": [
+            24,
+            244,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Resume Quiet Hours",
+          "node": "60:2561",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            340,
+            342,
+            74
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1208",
+      "name": "Prototype V1 / 13 Downloads",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2562",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Manage storage",
+          "node": "60:2563",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            183,
+            342,
+            128
+          ]
+        },
+        {
+          "control": "Manage Quiet Hours audio",
+          "node": "60:2564",
+          "trigger": "ON_CLICK",
+          "target": "60:1972",
+          "bounds": [
+            24,
+            361,
+            342,
+            74
+          ]
+        },
+        {
+          "control": "Download settings",
+          "node": "60:2565",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            743,
+            150,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1228",
+      "name": "Prototype V1 / 14 Smart search",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2521",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1245",
+      "name": "Prototype V1 / 15 Import source",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2585",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Continue with example file",
+          "node": "60:2589",
+          "trigger": "ON_CLICK",
+          "target": "60:1276",
+          "bounds": [
+            24,
+            738,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Paste or write your story",
+          "node": "75:1812",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            24,
+            350,
+            342,
+            58
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1276",
+      "name": "Prototype V1 / 16 Import details",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2586",
+          "trigger": "ON_CLICK",
+          "target": "60:1245",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Continue to chapters",
+          "node": "60:2590",
+          "trigger": "ON_CLICK",
+          "target": "60:1311",
+          "bounds": [
+            24,
+            734,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1311",
+      "name": "Prototype V1 / 17 Import chapters",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2587",
+          "trigger": "ON_CLICK",
+          "target": "60:1276",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Import to my library",
+          "node": "60:2591",
+          "trigger": "ON_CLICK",
+          "target": "60:1339",
+          "bounds": [
+            24,
+            744,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Preview sample text",
+          "node": "60:2592",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            686,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1339",
+      "name": "Prototype V1 / 18 Import complete",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2588",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Start reading",
+          "node": "60:2593",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            470,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Listen with default voice",
+          "node": "60:2594",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            527,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Set up character voices",
+          "node": "60:2595",
+          "trigger": "ON_CLICK",
+          "target": "60:1373",
+          "bounds": [
+            24,
+            595,
+            342,
+            114
+          ]
+        },
+        {
+          "control": "Back to my library",
+          "node": "60:2596",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            24,
+            737,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1373",
+      "name": "Prototype V1 / 19 Character scan",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2597",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Start sample scan",
+          "node": "60:2601",
+          "trigger": "ON_CLICK",
+          "target": "60:1401",
+          "bounds": [
+            24,
+            631,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Skip scan",
+          "node": "60:2602",
+          "trigger": "ON_CLICK",
+          "target": "60:1028",
+          "bounds": [
+            24,
+            688,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1401",
+      "name": "Prototype V1 / 20 Review characters",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2598",
+          "trigger": "ON_CLICK",
+          "target": "60:1373",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Review dialogue",
+          "node": "60:2603",
+          "trigger": "ON_CLICK",
+          "target": "60:1426",
+          "bounds": [
+            24,
+            729,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1426",
+      "name": "Prototype V1 / 21 Review dialogue",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2599",
+          "trigger": "ON_CLICK",
+          "target": "60:1401",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Continue to voice suggestions",
+          "node": "60:2604",
+          "trigger": "ON_CLICK",
+          "target": "60:1457",
+          "bounds": [
+            24,
+            729,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1457",
+      "name": "Prototype V1 / 22 Casting suggestions",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2600",
+          "trigger": "ON_CLICK",
+          "target": "60:1426",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Save reviewed cast",
+          "node": "60:2605",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            24,
+            686,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Save detection only",
+          "node": "60:2606",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            24,
+            744,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Review Mara voice",
+          "node": "60:2607",
+          "trigger": "ON_CLICK",
+          "target": "60:1506",
+          "bounds": [
+            24,
+            350,
+            342,
+            58
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1484",
+      "name": "Prototype V1 / 23 Voice studio",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2608",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Edit Mara",
+          "node": "60:2609",
+          "trigger": "ON_CLICK",
+          "target": "60:1506",
+          "bounds": [
+            24,
+            389,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Preview cast",
+          "node": "60:2610",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            693,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Manage installed voices",
+          "node": "60:2611",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            24,
+            752,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1506",
+      "name": "Prototype V1 / 24 Audition",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2612",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Compare two voices",
+          "node": "60:2613",
+          "trigger": "ON_CLICK",
+          "target": "60:1568",
+          "bounds": [
+            24,
+            468,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Explore Rowan settings",
+          "node": "60:2614",
+          "trigger": "ON_CLICK",
+          "target": "60:1588",
+          "bounds": [
+            24,
+            652,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Keep Elena for Mara",
+          "node": "60:2615",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            24,
+            733,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1568",
+      "name": "Prototype V1 / 25 A/B comparison",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2616",
+          "trigger": "ON_CLICK",
+          "target": "60:1506",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Select B — review Rowan",
+          "node": "60:2617",
+          "trigger": "ON_CLICK",
+          "target": "60:1628",
+          "bounds": [
+            24,
+            411,
+            342,
+            115
+          ]
+        },
+        {
+          "control": "Keep voice A",
+          "node": "60:2618",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            24,
+            701,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Change candidates",
+          "node": "60:2619",
+          "trigger": "ON_CLICK",
+          "target": "60:1506",
+          "bounds": [
+            24,
+            763,
+            342,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1588",
+      "name": "Prototype V1 / 26 Fine tuning",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2620",
+          "trigger": "ON_CLICK",
+          "target": "60:1506",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Review edited choice",
+          "node": "60:2621",
+          "trigger": "ON_CLICK",
+          "target": "60:1628",
+          "bounds": [
+            24,
+            716,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1628",
+      "name": "Prototype V1 / 27 Confirm voice",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2622",
+          "trigger": "ON_CLICK",
+          "target": "60:1568",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Save Rowan",
+          "node": "60:2623",
+          "trigger": "ON_CLICK",
+          "target": "60:1655",
+          "bounds": [
+            24,
+            686,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Keep editing",
+          "node": "60:2624",
+          "trigger": "ON_CLICK",
+          "target": "60:1568",
+          "bounds": [
+            24,
+            744,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1655",
+      "name": "Prototype V1 / 28 Voice saved",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2625",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Edit assignment",
+          "node": "60:2626",
+          "trigger": "ON_CLICK",
+          "target": "60:1506",
+          "bounds": [
+            24,
+            372,
+            342,
+            75
+          ]
+        },
+        {
+          "control": "Undo",
+          "node": "60:2627",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            278,
+            151,
+            25,
+            62
+          ]
+        },
+        {
+          "control": "Resume listening",
+          "node": "60:2628",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            689,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Preview full cast",
+          "node": "60:2629",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            746,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1681",
+      "name": "Prototype V1 / 29 Voice library",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2630",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Discover voices",
+          "node": "60:2631",
+          "trigger": "ON_CLICK",
+          "target": "60:1708",
+          "bounds": [
+            24,
+            720,
+            166,
+            46
+          ]
+        },
+        {
+          "control": "Import a voice",
+          "node": "60:2632",
+          "trigger": "ON_CLICK",
+          "target": "60:1738",
+          "bounds": [
+            200,
+            720,
+            166,
+            46
+          ]
+        },
+        {
+          "control": "Atlas details",
+          "node": "60:2633",
+          "trigger": "ON_CLICK",
+          "target": "60:1761",
+          "bounds": [
+            24,
+            590,
+            342,
+            105
+          ]
+        },
+        {
+          "control": "Storage",
+          "node": "60:2634",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            154,
+            342,
+            91
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1708",
+      "name": "Prototype V1 / 30 Discover voices",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2635",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Download example Iris",
+          "node": "60:2636",
+          "trigger": "ON_CLICK",
+          "target": "60:1785",
+          "bounds": [
+            24,
+            261,
+            342,
+            144
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1738",
+      "name": "Prototype V1 / 31 Import voice",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2637",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Simulate import",
+          "node": "60:2638",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            24,
+            704,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1761",
+      "name": "Prototype V1 / 32 Voice details",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2639",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Choose replacement",
+          "node": "60:2640",
+          "trigger": "ON_CLICK",
+          "target": "60:1807",
+          "bounds": [
+            38,
+            679,
+            314,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1785",
+      "name": "Prototype V1 / 33 Download complete",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2641",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Choose story and character",
+          "node": "60:2642",
+          "trigger": "ON_CLICK",
+          "target": "60:1807",
+          "bounds": [
+            24,
+            686,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Back to my voices",
+          "node": "60:2643",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            24,
+            744,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1807",
+      "name": "Prototype V1 / 34 Select character",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2644",
+          "trigger": "ON_CLICK",
+          "target": "60:1785",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Audition Iris",
+          "node": "60:2645",
+          "trigger": "ON_CLICK",
+          "target": "60:1832",
+          "bounds": [
+            24,
+            733,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1832",
+      "name": "Prototype V1 / 35 Compare downloaded voice",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2646",
+          "trigger": "ON_CLICK",
+          "target": "60:1807",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Confirm and save Iris",
+          "node": "60:2647",
+          "trigger": "ON_CLICK",
+          "target": "60:1853",
+          "bounds": [
+            24,
+            740,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1853",
+      "name": "Prototype V1 / 36 Voice assigned",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2648",
+          "trigger": "ON_CLICK",
+          "target": "60:1124",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Resume listening",
+          "node": "60:2649",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            689,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Preview full cast",
+          "node": "60:2650",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            746,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Undo",
+          "node": "60:2651",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            275,
+            151,
+            80,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1883",
+      "name": "Prototype V1 / 37 Generate chapters",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2652",
+          "trigger": "ON_CLICK",
+          "target": "60:1082",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Continue to audio settings",
+          "node": "60:2656",
+          "trigger": "ON_CLICK",
+          "target": "60:1911",
+          "bounds": [
+            24,
+            735,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1911",
+      "name": "Prototype V1 / 38 Audio settings",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2653",
+          "trigger": "ON_CLICK",
+          "target": "60:1883",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Review cast",
+          "node": "60:2657",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            24,
+            298,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Generate example chapters",
+          "node": "60:2658",
+          "trigger": "ON_CLICK",
+          "target": "60:1940",
+          "bounds": [
+            24,
+            727,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1940",
+      "name": "Prototype V1 / 39 Generation progress",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Prototype V1 / 39 Generation progress",
+          "node": "60:1940",
+          "trigger": "AFTER_TIMEOUT",
+          "target": "60:1972",
+          "bounds": [
+            1380,
+            50842,
+            390,
+            844
+          ]
+        },
+        {
+          "control": "Back",
+          "node": "60:2654",
+          "trigger": "ON_CLICK",
+          "target": "60:1911",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Play ready chapter",
+          "node": "60:2659",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            674,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Cancel remaining",
+          "node": "60:2660",
+          "trigger": "ON_CLICK",
+          "target": "60:1911",
+          "bounds": [
+            200,
+            732,
+            166,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:1972",
+      "name": "Prototype V1 / 40 Audio ready",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2655",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Resume listening",
+          "node": "60:2661",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            684,
+            342,
+            46
+          ]
+        },
+        {
+          "control": "Manage generated audio",
+          "node": "60:2662",
+          "trigger": "ON_CLICK",
+          "target": "60:1208",
+          "bounds": [
+            24,
+            742,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2003",
+      "name": "Prototype V1 / 41 Reading accessibility",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2573",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2033",
+      "name": "Prototype V1 / 42 Privacy",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2574",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Manage reading history",
+          "node": "60:2578",
+          "trigger": "ON_CLICK",
+          "target": "60:1187",
+          "bounds": [
+            24,
+            591,
+            342,
+            58
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2061",
+      "name": "Prototype V1 / 43 Storage",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2575",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Review offline files",
+          "node": "60:2577",
+          "trigger": "ON_CLICK",
+          "target": "60:1208",
+          "bounds": [
+            24,
+            718,
+            342,
+            46
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2091",
+      "name": "Prototype V1 / 44 Account choice",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Continue as guest",
+          "node": "60:2579",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            20,
+            205,
+            350,
+            220
+          ]
+        },
+        {
+          "control": "Sign in or create account",
+          "node": "60:2580",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            20,
+            441,
+            350,
+            238
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2152",
+      "name": "Prototype V1 / 46 Advanced filters",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2522",
+          "trigger": "ON_CLICK",
+          "target": "60:854",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2196",
+      "name": "Prototype V1 / 47 Appearance",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "60:2576",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2274",
+      "name": "Prototype V1 / Desktop / Home",
+      "size": [
+        1440,
+        900
+      ],
+      "routes": [
+        {
+          "control": "Continue reading / resume",
+          "node": "60:2663",
+          "trigger": "ON_CLICK",
+          "target": "60:2339",
+          "bounds": [
+            414,
+            289,
+            352,
+            48
+          ]
+        },
+        {
+          "control": "Open sample book",
+          "node": "60:2664",
+          "trigger": "ON_CLICK",
+          "target": "60:2339",
+          "bounds": [
+            248,
+            416,
+            160,
+            242
+          ]
+        },
+        {
+          "control": "View library demo",
+          "node": "60:2665",
+          "trigger": "ON_CLICK",
+          "target": "60:2397",
+          "bounds": [
+            1260,
+            376,
+            140,
+            35
+          ]
+        },
+        {
+          "control": "Writing studio sidebar",
+          "node": "75:1813",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            16,
+            490,
+            184,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2339",
+      "name": "Prototype V1 / Laptop / Reader",
+      "size": [
+        1280,
+        800
+      ],
+      "routes": [
+        {
+          "control": "Back to desktop library",
+          "node": "60:2666",
+          "trigger": "ON_CLICK",
+          "target": "60:2274",
+          "bounds": [
+            12,
+            14,
+            220,
+            44
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2397",
+      "name": "Prototype V1 / Tablet / Landscape library",
+      "size": [
+        1100,
+        820
+      ],
+      "routes": [
+        {
+          "control": "Read or listen",
+          "node": "60:2667",
+          "trigger": "ON_CLICK",
+          "target": "60:2461",
+          "bounds": [
+            742,
+            295,
+            316,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "60:2461",
+      "name": "Prototype V1 / Tablet / Portrait reader",
+      "size": [
+        800,
+        1100
+      ],
+      "routes": [
+        {
+          "control": "Back to tablet library",
+          "node": "60:2668",
+          "trigger": "ON_CLICK",
+          "target": "60:2397",
+          "bounds": [
+            20,
+            40,
+            400,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "63:1554",
+      "name": "Prototype V1 / Account / login",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Google sign-in",
+          "node": "63:1692",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            24,
+            190,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Apple sign-in",
+          "node": "63:1693",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            24,
+            249,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Email sign-in — returning account",
+          "node": "63:1694",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            24,
+            540,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Create account",
+          "node": "63:1695",
+          "trigger": "ON_CLICK",
+          "target": "63:1592",
+          "bounds": [
+            24,
+            596,
+            342,
+            44
+          ]
+        },
+        {
+          "control": "Guest — skip verification",
+          "node": "63:1696",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            24,
+            665,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Create an account",
+          "node": "67:1425",
+          "trigger": "ON_CLICK",
+          "target": "63:1592",
+          "bounds": [
+            24,
+            596,
+            342,
+            44
+          ]
+        },
+        {
+          "control": "Forgot password",
+          "node": "75:1811",
+          "trigger": "ON_CLICK",
+          "target": "75:1682",
+          "bounds": [
+            205,
+            498,
+            161,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "id": "63:1592",
+      "name": "Prototype V1 / Account / register",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Create email account",
+          "node": "63:1697",
+          "trigger": "ON_CLICK",
+          "target": "63:1661",
+          "bounds": [
+            24,
+            554,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Back to sign in",
+          "node": "63:1698",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            24,
+            612,
+            342,
+            38
+          ]
+        },
+        {
+          "control": "Guest",
+          "node": "63:1699",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            24,
+            657,
+            342,
+            38
+          ]
+        },
+        {
+          "control": "Account / Provider button",
+          "node": "67:1427",
+          "trigger": "ON_CLICK",
+          "target": "63:1625",
+          "bounds": [
+            24,
+            179,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Account / Provider button",
+          "node": "67:1429",
+          "trigger": "ON_CLICK",
+          "target": "63:1625",
+          "bounds": [
+            24,
+            234,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "63:1625",
+      "name": "Prototype V1 / Account / username",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Create username and enter",
+          "node": "63:1702",
+          "trigger": "ON_CLICK",
+          "target": "59:848",
+          "bounds": [
+            24,
+            574,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "63:1661",
+      "name": "Prototype V1 / Account / verify",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Simulate email verified",
+          "node": "63:1700",
+          "trigger": "ON_CLICK",
+          "target": "63:1625",
+          "bounds": [
+            24,
+            390,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Back to sign in",
+          "node": "63:1701",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            24,
+            520,
+            342,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1507",
+      "name": "Prototype V1 / Preflight / write",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1748",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Create story introduction",
+          "node": "75:1763",
+          "trigger": "ON_CLICK",
+          "target": "75:1526",
+          "bounds": [
+            24,
+            160,
+            342,
+            150
+          ]
+        },
+        {
+          "control": "Open Lantern Keeper draft",
+          "node": "75:1764",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            24,
+            359,
+            342,
+            98
+          ]
+        },
+        {
+          "control": "Create a new story",
+          "node": "75:1765",
+          "trigger": "ON_CLICK",
+          "target": "75:1526",
+          "bounds": [
+            24,
+            685,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Back to library",
+          "node": "75:1766",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            24,
+            744,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1526",
+      "name": "Prototype V1 / Preflight / newstory",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1749",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Create sample draft",
+          "node": "75:1767",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            24,
+            670,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Cancel",
+          "node": "75:1768",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            24,
+            729,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1542",
+      "name": "Prototype V1 / Preflight / editor",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1750",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Manage chapters",
+          "node": "75:1769",
+          "trigger": "ON_CLICK",
+          "target": "75:1560",
+          "bounds": [
+            24,
+            625,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Characters and audio",
+          "node": "75:1770",
+          "trigger": "ON_CLICK",
+          "target": "75:1578",
+          "bounds": [
+            24,
+            685,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Save and close",
+          "node": "75:1771",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            24,
+            745,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1560",
+      "name": "Prototype V1 / Preflight / writechap",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1751",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Open chapter 1",
+          "node": "75:1772",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            24,
+            172,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Return to editor",
+          "node": "75:1773",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            24,
+            666,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Characters and audio",
+          "node": "75:1774",
+          "trigger": "ON_CLICK",
+          "target": "75:1578",
+          "bounds": [
+            24,
+            725,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Add chapter",
+          "node": "79:1775",
+          "trigger": "ON_CLICK",
+          "target": "79:1699",
+          "bounds": [
+            24,
+            607,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1578",
+      "name": "Prototype V1 / Preflight / writecast",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1752",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "AI detection example",
+          "node": "75:1775",
+          "trigger": "ON_CLICK",
+          "target": "60:1373",
+          "bounds": [
+            24,
+            241,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Voice studio example",
+          "node": "75:1776",
+          "trigger": "ON_CLICK",
+          "target": "60:1484",
+          "bounds": [
+            24,
+            310,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Generate audio example",
+          "node": "75:1777",
+          "trigger": "ON_CLICK",
+          "target": "60:1883",
+          "bounds": [
+            24,
+            379,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Open sample story in library",
+          "node": "75:1778",
+          "trigger": "ON_CLICK",
+          "target": "60:994",
+          "bounds": [
+            24,
+            724,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Manage characters",
+          "node": "79:1778",
+          "trigger": "ON_CLICK",
+          "target": "79:1713",
+          "bounds": [
+            24,
+            172,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Export writing",
+          "node": "79:1780",
+          "trigger": "ON_CLICK",
+          "target": "79:1730",
+          "bounds": [
+            24,
+            665,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1595",
+      "name": "Prototype V1 / Preflight / empty",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1753",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Recovery primary",
+          "node": "75:1779",
+          "trigger": "ON_CLICK",
+          "target": "60:1245",
+          "bounds": [
+            24,
+            562,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Recovery secondary",
+          "node": "75:1780",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            24,
+            621,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1609",
+      "name": "Prototype V1 / Preflight / offline",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1754",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Recovery primary",
+          "node": "75:1781",
+          "trigger": "ON_CLICK",
+          "target": "60:1208",
+          "bounds": [
+            24,
+            562,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Recovery secondary",
+          "node": "75:1782",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            24,
+            621,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1623",
+      "name": "Prototype V1 / Preflight / failed",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1755",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Recovery primary",
+          "node": "75:1783",
+          "trigger": "ON_CLICK",
+          "target": "60:1940",
+          "bounds": [
+            24,
+            562,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Recovery secondary",
+          "node": "75:1784",
+          "trigger": "ON_CLICK",
+          "target": "60:1208",
+          "bounds": [
+            24,
+            621,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1637",
+      "name": "Prototype V1 / Preflight / low",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1756",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Recovery primary",
+          "node": "75:1785",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            562,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Recovery secondary",
+          "node": "75:1786",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            24,
+            621,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1651",
+      "name": "Prototype V1 / Preflight / badfile",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1757",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Recovery primary",
+          "node": "75:1787",
+          "trigger": "ON_CLICK",
+          "target": "60:1245",
+          "bounds": [
+            24,
+            562,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Recovery secondary",
+          "node": "75:1788",
+          "trigger": "ON_CLICK",
+          "target": "59:943",
+          "bounds": [
+            24,
+            621,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1665",
+      "name": "Prototype V1 / Preflight / account",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1758",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Sign in",
+          "node": "75:1789",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            24,
+            283,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Sync preferences",
+          "node": "75:1790",
+          "trigger": "ON_CLICK",
+          "target": "60:2033",
+          "bounds": [
+            24,
+            353,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Backup",
+          "node": "75:1791",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            493,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Sign in or create account",
+          "node": "75:1792",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            24,
+            665,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Back to settings",
+          "node": "75:1793",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            24,
+            724,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1682",
+      "name": "Prototype V1 / Preflight / reset",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1759",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Back to sign in",
+          "node": "75:1794",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            24,
+            611,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Request reset example",
+          "node": "79:1782",
+          "trigger": "ON_CLICK",
+          "target": "79:1746",
+          "bounds": [
+            24,
+            552,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1697",
+      "name": "Prototype V1 / Preflight / audio",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1760",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Voice library",
+          "node": "75:1795",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            24,
+            242,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Playback options",
+          "node": "75:1796",
+          "trigger": "ON_CLICK",
+          "target": "60:1050",
+          "bounds": [
+            24,
+            312,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Generation settings",
+          "node": "75:1797",
+          "trigger": "ON_CLICK",
+          "target": "60:1883",
+          "bounds": [
+            24,
+            382,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Download storage",
+          "node": "75:1798",
+          "trigger": "ON_CLICK",
+          "target": "60:2061",
+          "bounds": [
+            24,
+            452,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Open voice library",
+          "node": "75:1799",
+          "trigger": "ON_CLICK",
+          "target": "60:1681",
+          "bounds": [
+            24,
+            715,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1713",
+      "name": "Prototype V1 / Preflight / help",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1761",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Getting started",
+          "node": "75:1800",
+          "trigger": "ON_CLICK",
+          "target": "75:1507",
+          "bounds": [
+            24,
+            170,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Troubleshooting",
+          "node": "75:1801",
+          "trigger": "ON_CLICK",
+          "target": "75:1609",
+          "bounds": [
+            24,
+            240,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Feedback",
+          "node": "75:1802",
+          "trigger": "ON_CLICK",
+          "target": "75:1730",
+          "bounds": [
+            24,
+            310,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Privacy",
+          "node": "75:1803",
+          "trigger": "ON_CLICK",
+          "target": "60:2033",
+          "bounds": [
+            24,
+            380,
+            342,
+            58
+          ]
+        },
+        {
+          "control": "Send feedback",
+          "node": "75:1804",
+          "trigger": "ON_CLICK",
+          "target": "75:1730",
+          "bounds": [
+            24,
+            675,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Back to settings",
+          "node": "75:1805",
+          "trigger": "ON_CLICK",
+          "target": "60:938",
+          "bounds": [
+            24,
+            734,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "75:1730",
+      "name": "Prototype V1 / Preflight / feedback",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "75:1762",
+          "trigger": "ON_CLICK",
+          "target": "75:1713",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Cancel",
+          "node": "75:1806",
+          "trigger": "ON_CLICK",
+          "target": "75:1713",
+          "bounds": [
+            24,
+            709,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Submit example feedback",
+          "node": "79:1784",
+          "trigger": "ON_CLICK",
+          "target": "79:1758",
+          "bounds": [
+            24,
+            650,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "79:1699",
+      "name": "Prototype V1 / Preflight / chapteradd",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "79:1770",
+          "trigger": "ON_CLICK",
+          "target": "75:1560",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Create example chapter",
+          "node": "79:1776",
+          "trigger": "ON_CLICK",
+          "target": "75:1542",
+          "bounds": [
+            24,
+            670,
+            342,
+            48
+          ]
+        },
+        {
+          "control": "Cancel",
+          "node": "79:1777",
+          "trigger": "ON_CLICK",
+          "target": "75:1560",
+          "bounds": [
+            24,
+            729,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "79:1713",
+      "name": "Prototype V1 / Preflight / characters",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "79:1771",
+          "trigger": "ON_CLICK",
+          "target": "75:1578",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Return to story tools",
+          "node": "79:1779",
+          "trigger": "ON_CLICK",
+          "target": "75:1578",
+          "bounds": [
+            24,
+            738,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "79:1730",
+      "name": "Prototype V1 / Preflight / export",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "79:1772",
+          "trigger": "ON_CLICK",
+          "target": "75:1578",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Back to tools",
+          "node": "79:1781",
+          "trigger": "ON_CLICK",
+          "target": "75:1578",
+          "bounds": [
+            24,
+            695,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "79:1746",
+      "name": "Prototype V1 / Preflight / resetdone",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "79:1773",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Back to sign in",
+          "node": "79:1783",
+          "trigger": "ON_CLICK",
+          "target": "63:1554",
+          "bounds": [
+            24,
+            604,
+            342,
+            48
+          ]
+        }
+      ]
+    },
+    {
+      "id": "79:1758",
+      "name": "Prototype V1 / Preflight / feedbackdone",
+      "size": [
+        390,
+        844
+      ],
+      "routes": [
+        {
+          "control": "Back",
+          "node": "79:1774",
+          "trigger": "ON_CLICK",
+          "target": "75:1713",
+          "bounds": [
+            16,
+            40,
+            330,
+            36
+          ]
+        },
+        {
+          "control": "Return to help",
+          "node": "79:1785",
+          "trigger": "ON_CLICK",
+          "target": "75:1713",
+          "bounds": [
+            24,
+            604,
+            342,
+            48
+          ]
+        }
+      ]
+    }
+  ]
+}
