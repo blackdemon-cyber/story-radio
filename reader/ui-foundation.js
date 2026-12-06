@@ -13,7 +13,8 @@ function installStoryRadioUI(doc) {
   const switchTo=(tab,target)=>{const t=get(tab);if(!t||t.disabled)return false;t.click();return focus(target);};
   const routes={home:()=>focus("continue-title"),library:()=>focus("books"),write:()=>switchTo("editTab","text"),listen:()=>switchTo("listenTab","play"),settings:()=>open("prefs"),help:()=>open("guide")};
   const nav=get("sr-nav"),text=get("text"),output=get("sr-word-count");if(!nav||!text||!output)return null;
-  for(const button of nav.querySelectorAll("[data-sr-route]")){
+  // Navigation is handled by navigation.js in the integrated reader.
+  if(!doc.getElementById("sr-main"))for(const button of nav.querySelectorAll("[data-sr-route]")){
     const action=routes[button.dataset.srRoute];if(action)button.addEventListener("click",action);
   }
   const update=()=>{const total=countStoryWords(text.value);output.textContent=total.toLocaleString()+" "+(total===1?"word":"words");};
