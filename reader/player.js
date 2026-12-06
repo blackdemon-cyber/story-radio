@@ -40,11 +40,11 @@ function displayMetadataFailures(){
   }
 }
 function reportWrite(tx,entry){
-  metadataWrites++;const n=++writeNumber;
+  metadataWrites++;++writeNumber;
   $('save').textContent='Saving…';displayMetadataFailures();
   const finish=success=>{metadataWrites--;const latest=metadataRecovery.settle(entry,success);
     if(latest){displayMetadataFailures();if(book?.id===entry.id)refreshChapterOrderControls();}
-    if(n===writeNumber||latest&&!success)$('save').textContent=savedMessage();
+    $('save').textContent=savedMessage();
   };
   tx.oncomplete=()=>finish(true);tx.onabort=()=>finish(false);
 }
@@ -67,7 +67,7 @@ function displayFailures(){
   }
 }
 function writeChapter(id,entry){
-  const n=++writeNumber;
+  ++writeNumber;
   writes.set(id,entry);
   function failed(){
     if(writes.get(id)!==entry)return;
@@ -80,7 +80,7 @@ function writeChapter(id,entry){
     tx.oncomplete=()=>{
       if(writes.get(id)!==entry)return;
       writes.delete(id);if(failures.delete(id))displayFailures();
-      if(n===writeNumber)$('save').textContent=savedMessage();
+      $('save').textContent=savedMessage();
     };
   }catch{failed();}
 }
