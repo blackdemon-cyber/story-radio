@@ -1,7 +1,7 @@
 /* Review imported text before creating a separate local book; export a saved revision. */
 (()=>{
   const get=id=>document.getElementById(id),file=get("sr-import-file"),review=get("sr-import-review"),commit=get("sr-import-confirm"),preview=get("sr-import-preview");
-  let pending=null,reading=false,writing=false,ready=false,exportUrl=null,selection=0,exporting=false;
+  let pending=null,reading=false,writing=false,ready=false,exportUrl=null,selection=0,exporting=false,exportGeneration=0;
   const msg=s=>{get("sr-import-status").textContent=s;};
   const out=s=>{get("sr-export-status").textContent=s;};
   function update(){commit.disabled=!ready||!pending||reading||writing;file.disabled=!ready||reading||writing;get("sr-import-cancel").disabled=writing;get("sr-export-text").disabled=!ready||exporting;}
@@ -37,22 +37,25 @@
     }catch(e){if(saved){file.value="";dismiss();msg("Story saved. Reopen the library to display it.");}else msg("Import not saved. Check available storage and retry. Existing books are unchanged.");}
     finally{writing=false;update();}
   });
-  function clearExport(){if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}const link=get("sr-export-download");link.hidden=true;link.removeAttribute("href");get("sr-export-preview").hidden=true;get("sr-export-preview").value="";}
+  function clearExport(){++exportGeneration;if(exportUrl){URL.revokeObjectURL(exportUrl);exportUrl=null;}const link=get("sr-export-download");link.hidden=true;link.removeAttribute("href");get("sr-export-preview").hidden=true;get("sr-export-preview").value="";}
   get("sr-export-text").addEventListener("click",async()=>{
     if(!ready||exporting||!book)return;clearExport();
     if(writes.size||failures.size||metadataWrites||failedMetadata.size){out("Save or recover unsaved edits before exporting.");return;}
-    exporting=true;update();out("Preparing saved story…");const target=book.id,version=switching;
+    exporting=true;update();out("Preparing saved story…");const target=book.id,version=switching,generation=exportGeneration,format=get("sr-export-format").value;
     try{
       const tx=db.transaction(["books","texts"],"readonly"),saved=await result(tx.objectStore("books").get(target));
       if(!saved)throw Error("Story not saved.");
       const texts=await Promise.all(saved.chapters.map(c=>result(tx.objectStore("texts").get(c.id))));
       if(version!==switching||book.id!==target){out("Story selection changed. Try again.");return;}
-      const text=storyPlainText(saved.title,saved.chapters.map((c,i)=>({...c,text:chapterContent(texts[i]).text})));
+      const snapshot={title:saved.title,chapters:saved.chapters.map((c,i)=>({...c,text:chapterContent(texts[i]).text}))};
+      const text=storyPlainText(snapshot.title,snapshot.chapters);
+      const output=await buildStoryExport(snapshot,format,{id:saved.id});
+      if(generation!==exportGeneration||version!==switching||book.id!==target||get("sr-export-format").value!==format){out("Story or format changed. Prepare the export again.");return;}
       const field=get("sr-export-preview");field.value=text;field.hidden=false;
-      exportUrl=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
-      const link=get("sr-export-download");link.href=exportUrl;link.download=safeStoryFilename(saved.title);link.hidden=false;
-      out("Saved text prepared. Download where supported, or copy the text. Voice assignments and covers are not included.");
-    }catch{out("Export could not finish. Your original story is unchanged.");}
+      exportUrl=URL.createObjectURL(new Blob([output.bytes],{type:output.mime}));
+      const link=get("sr-export-download");link.href=exportUrl;link.download=output.filename;link.textContent="Download "+format.toUpperCase();link.hidden=false;
+      out("Saved "+format.toUpperCase()+" prepared. Download where supported, or copy the plain text preview. Covers and audio are not included.");
+    }catch(e){if(generation===exportGeneration)out("Export could not finish: "+(e?.message||"Try again.")+" Your original story is unchanged.");}
     finally{exporting=false;update();}
   });
   const observe=new MutationObserver(()=>{clearExport();out("");});
@@ -60,6 +63,7 @@
   get("text").addEventListener("input",()=>{clearExport();out("");});
   get("title").addEventListener("input",()=>{clearExport();out("");});
   get("heading").addEventListener("input",()=>{clearExport();out("");});
+  get("sr-export-format").addEventListener("change",()=>{clearExport();out("");});
   document.addEventListener("sr-library-ready",()=>{ready=true;update();},{once:true});
   if(window.srLibraryReady)ready=true;update();
   const online=()=>{get("sr-network").hidden=navigator.onLine!==false;};window.addEventListener("online",online);window.addEventListener("offline",online);online();
