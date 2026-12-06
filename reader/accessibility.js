@@ -64,10 +64,13 @@ function stopPreview(){
   if(previewAudio){previewAudio.onended=null;previewAudio.pause();previewAudio=null;}
   if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
   $('sample').textContent='Preview voice';$('previewNarrator').textContent='Preview narrator';
+  if(activePreviewButton?.dataset.srVoicePreview)activePreviewButton.textContent='Preview voice';
+  activePreviewButton=null;
 }
 let activePreviewButton=null;
-function sampleVoice(narrator=false){
-  const button=$(narrator?'previewNarrator':'sample'),status=$(narrator?'narratorStatus':'sentenceStatus');
+function sampleVoice(narrator=false,audition=null){
+  if(audition&&!Object.hasOwn(names,audition.voice))return;
+  const button=audition?.button||$(narrator?'previewNarrator':'sample'),status=audition?.status||$(narrator?'narratorStatus':'sentenceStatus');
   if(button===activePreviewButton && previewAudio?.paused){
     previewAudio.play().catch(()=>{status.textContent='Playback failed. Check your audio output and try again.';});return;
   }
@@ -75,8 +78,8 @@ function sampleVoice(narrator=false){
     const same=button===activePreviewButton;
     stopPreview();if(same){status.textContent='Preview stopped.';return;}
   }
-  const person=narrator?{name:'narrator',voice:$('voice').value}:book.cast?.find(p=>p.name===$('speaker').value);
-  const text=narrator?'Welcome to Story Radio. This is your narrator.':$('line').selectedOptions[0]?.textContent.slice(0,160);
+  const person=audition?{name:names[audition.voice],voice:audition.voice}:narrator?{name:'narrator',voice:$('voice').value}:book.cast?.find(p=>p.name===$('speaker').value);
+  const text=audition?'Welcome to Story Radio. Every story begins with a voice.':narrator?'Welcome to Story Radio. This is your narrator.':$('line').selectedOptions[0]?.textContent.slice(0,160);
   if(!person||!text){status.textContent='Add chapter text and a character first.';return;}
   if(audio.muted||audio.volume===0){status.textContent='Volume is at zero. Raise Volume in Listen and try again.';return;}
   if(!generating)audio.pause();
