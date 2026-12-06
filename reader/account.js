@@ -1,0 +1,88 @@
+/* Account preview: no network until an explicit action; no persistent credentials. */
+(function(){
+"use strict";
+function createAccountSession(createClient,config){
+  let client=null,user=null,expires=0;
+  function fresh(){return createClient(config.url,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}});}
+  function active(){
+    if(!client||!user||Date.now()>=expires){client=null;user=null;expires=0;return null;}
+    return user;
+  }
+  async function signOut(){
+    const previous=client;client=null;user=null;expires=0;
+    if(previous){try{const result=await previous.auth.signOut({scope:"local"});return !result.error;}catch{return false;}}
+    return true;
+  }
+  async function signIn(email,password){
+    if(active())throw Error("Sign out before switching accounts.");
+    const candidate=fresh();
+    try{
+      const {data,error}=await candidate.auth.signInWithPassword({email,password});
+      if(error||!data?.session)throw Error("Could not sign in. Check your credentials and email confirmation, then try again.");
+      const expiry=Number(data.session.expires_at)*1000;
+      if(!Number.isFinite(expiry)||expiry<=Date.now())throw Error("The session has expired. Sign in again.");
+      const result=await candidate.auth.getUser();
+      if(result.error||!result.data?.user?.id)throw Error("Could not verify the account. Try again.");
+      client=candidate;user={id:result.data.user.id,email:result.data.user.email||""};expires=expiry;
+      return {...user};
+    }catch(e){try{await candidate.auth.signOut({scope:"local"});}catch{}throw e;}
+  }
+  function requireSession(){const identity=active();if(!identity)throw Error("Sign in again to manage your profile.");return {client,id:identity.id};}
+  async function profile(){
+    const {client:current,id}=requireSession();
+    const {data,error}=await current.from("story_radio_profiles").select("username").eq("user_id",id).maybeSingle();
+    if(error)throw Error("Could not load your private profile. Try again later.");
+    return data?.username||"";
+  }
+  async function saveUsername(value){
+    if(!/^[a-z0-9_]{3,24}$/.test(value))throw Error("Use 3–24 lowercase letters, numbers or underscores.");
+    const existing=await profile();
+    const {client:current,id}=requireSession();
+    const {error}=await (existing
+      ? current.from("story_radio_profiles").update({username:value}).eq("user_id",id)
+      : current.from("story_radio_profiles").insert({user_id:id,username:value}));
+    if(error?.code==="23505")throw Error("That username is unavailable. Choose another.");
+    if(error)throw Error("Could not save your username. Try again.");
+    return value;
+  }
+  return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername};
+}
+function install(doc){
+  const get=id=>doc.getElementById(id),form=get("sr-account-login");
+  if(!form)return;
+  const status=get("sr-account-status"),email=get("sr-account-email"),password=get("sr-account-password"),guest=get("sr-account-guest"),signed=get("sr-account-signed"),username=get("sr-account-username"),profileForm=get("sr-account-profile");
+  let session=null,busy=false;
+  const tell=s=>{status.textContent=s;};
+  function render(){
+    const current=session?.active();guest.hidden=!!current;signed.hidden=!current;
+    get("sr-account-identity").textContent=current?.email||"";
+    for(const element of doc.querySelectorAll("[data-sr-account-control]"))element.disabled=busy;
+    if(!current){username.value="";password.value="";}
+  }
+  function getSession(){
+    if(!session){
+      if(typeof SR_SUPABASE_CONFIG==="undefined"||typeof globalThis.supabase?.createClient!=="function")throw Error("Account support is missing from this build. Guest mode remains available.");
+      session=createAccountSession(globalThis.supabase.createClient,SR_SUPABASE_CONFIG);
+    }
+    return session;
+  }
+  async function run(work){
+    if(busy)return;busy=true;render();
+    try{await work();}catch(e){tell(e instanceof Error&&/^(Could not|Sign in again|Use 3|That username|Account support|The session|Sign out before)/.test(e.message)?e.message:"Account request failed. Check your internet connection and try again.");}
+    finally{busy=false;render();}
+  }
+  form.addEventListener("submit",e=>{
+    e.preventDefault();if(busy)return;
+    const address=email.value.trim(),secret=password.value;password.value="";
+    run(async()=>{tell("Signing in…");const s=getSession();await s.signIn(address,secret);email.value="";tell("Signed in. Your stories are still local.");try{username.value=await s.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
+  });
+  profileForm.addEventListener("submit",e=>{e.preventDefault();const value=username.value;run(async()=>{await getSession().saveUsername(value);tell("Username saved.");});});
+  get("sr-account-reload-profile").addEventListener("click",()=>run(async()=>{username.value=await getSession().profile();tell("Profile loaded.");}));
+  get("sr-account-logout").addEventListener("click",()=>run(async()=>{const ok=await getSession().signOut();tell(ok?"Signed out on this device.":"Signed out locally. The server could not be reached.");}));
+  // Expired sessions are dropped; never store passwords or refresh tokens in local storage.
+  doc.defaultView.setInterval(()=>{if(!busy&&!signed.hidden&&!session?.active()){render();tell("Your session expired. Sign in again when online.");}},1000);
+  render();
+}
+if(typeof module!=="undefined")module.exports={createAccountSession};
+if(typeof document!=="undefined")install(document);
+})();

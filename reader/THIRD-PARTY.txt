@@ -43,3 +43,5 @@ https://www.npmjs.com/package/pdfjs-dist/v/5.4.624
 PDF generation uses pdf-lib 1.17.1 (MIT licence), bundled in pdf-export/.
 https://github.com/Hopding/pdf-lib
 https://www.npmjs.com/package/pdf-lib/v/1.17.1
+
+Supabase JS SDK (MIT), bundled by scripts/prepare_supabase.py; licence: supabase-sdk/LICENSE.txt.

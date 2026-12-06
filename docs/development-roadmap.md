@@ -6,7 +6,7 @@ Status applies to the development branch, not the installed public beta.
 2. Writing Studio — chapter ordering, local multi-format import/export and initial recovery implemented; native tests pending.
 3. Navigation — nine local routes; desktop/tablet/mobile Chromium integration checks passed.
 4. Error recovery and data protection — initial save recovery, import/restore locking and update safeguards implemented; latest browser checks passed; native failure scenarios pending.
-5. Supabase authentication and usernames — pending owner setup.
+5. Supabase authentication and usernames — owner reports profile migration and Google OAuth provider configured; first development account UI, email/password login and private username code added. Live tests, registration/recovery callbacks, Google sign-in and native session security pending.
 6. Optional cloud synchronisation — pending authenticated, user-scoped storage and consent.
 7. AI character detection — pending.
 8. Audiobook preparation and rendering performance — dedicated required stage, before final audiobook improvements and release.

@@ -4,7 +4,7 @@ The existing local reader and guest mode remain available. Account creation does
 
 ## Owner setup
 
-The owner has created the development project and supplied its public URL and publishable key. These are recorded in `reader/supabase-config.js`. No private credentials are needed or stored. The next owner step is applying the migration in SQL Editor; the client configuration alone does not enable live authentication or cloud synchronisation.
+The owner has created the development project and supplied its public URL and publishable key. These are recorded in `reader/supabase-config.js`. No private credentials are needed or stored. Owner reports that the migration was applied successfully, Google OAuth web client credentials were entered directly in Supabase, and the Google provider was enabled. These dashboard results have not been independently tested from the app. Email confirmation is enabled; the default SMTP service remains in use.
 1. Open https://supabase.com/dashboard, sign in, and create a development project on the Free plan (if available within your quota). Choose a suitable nearby region. Keep the database password in your own password manager.
 2. From the project Connect panel copy the Project URL and the publishable key (sb_publishable_...). Only those public client values are needed for application configuration. Never send the database password, secret key, service_role key, personal password, access token or refresh token to a chat or repository.
 3. Review the profile migration in supabase/migrations/20261206080500_story_radio_profiles.sql. Apply it to the development project only, using SQL Editor or the Supabase CLI, after confirming it is the intended project. Do not run CI fixtures on a hosted project.
@@ -22,3 +22,9 @@ Sources:
 - https://supabase.com/docs/guides/getting-started/api-keys
 - https://supabase.com/docs/guides/auth/auth-smtp
 - https://supabase.com/docs/guides/platform/free-project-pausing
+
+## Stage 5 account preview
+
+The development reader has a first account screen for existing verified email/password accounts, local-session sign-out and private usernames. It bundles the pinned Supabase JS SDK at build time. Auth is initialized only after an explicit account action, and the preview does not persist sessions to disk, refresh them in the background, or upload stories. Guest mode remains usable when offline. The automated account tests use a fake SDK and do not prove live auth.
+
+Remaining release gates: implement platform-specific external-browser PKCE callbacks for Google, secure confirmation and recovery redirects, safe native session storage and refresh, registration, account deletion, and end-to-end tests using two independent accounts. Do not enable disabled controls before those flows are ready. Keep Google provider secrets in Supabase, and never place them in the client. Review temporary Google Cloud support-account IAM roles after OAuth setup; do not grant owner privileges to the support inbox. No paid service or public release is authorised.

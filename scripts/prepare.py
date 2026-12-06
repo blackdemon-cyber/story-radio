@@ -60,3 +60,7 @@ with archive('https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-5.4.624.tgz') a
 # Bundle the pinned local PDF exporter, with its licence.
 from prepare_document_export import prepare_pdf_export
 prepare_pdf_export()
+
+# Bundle the pinned local Supabase browser SDK.
+from prepare_supabase import prepare_supabase
+prepare_supabase()
