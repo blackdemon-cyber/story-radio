@@ -92,9 +92,10 @@ async function launch(){
     res.on('close',()=>stream.destroy());
   });
   await new Promise((ok,no)=>server.once('error',no).listen(37941,'127.0.0.1',ok));
-  win=new BrowserWindow({width:820,height:800,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'auth-preload.cjs')}});
+  win=new BrowserWindow({width:1280,height:880,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'auth-preload.cjs')}});
   const report='https://github.com/'+repo+'/issues';
-  function link(url){if(url===report||url.startsWith(report+'/')){void shell.openExternal(url);return;}
+  const creditUrls=new Set(["https://github.com/hexgrad/kokoro","https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX","https://www.npmjs.com/package/kokoro-js","https://github.com/huggingface/transformers.js","https://github.com/microsoft/onnxruntime","https://github.com/espeak-ng/espeak-ng","https://github.com/xenova/phonemizer.js","https://github.com/k2-fsa/sherpa-onnx","https://github.com/coqui-ai/TTS","https://github.com/idiap/coqui-ai-TTS","https://github.com/eclipse-platform/eclipse.platform.swt","https://github.com/stleary/JSON-java","https://adoptium.net/","https://developer.android.com/jetpack/androidx","https://github.com/electron/electron","https://www.chromium.org/","https://github.com/mozilla/pdf.js","https://github.com/Hopding/pdf-lib","https://github.com/supabase/supabase-js"]);
+  function link(url){if(url===report||url.startsWith(report+'/')||creditUrls.has(url)){void shell.openExternal(url);return;}
     try{const u=new URL(url);if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!u.searchParams.get('code_challenge'))return;
     authDeadline=Date.now()+600000;void shell.openExternal(u.href).catch(()=>{authDeadline=0;});}catch{}
   }

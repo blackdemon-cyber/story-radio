@@ -59,3 +59,10 @@ Model: https://huggingface.co/coqui/XTTS-v2
 Model licence (noncommercial model and outputs):
 https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt
 No Coqui model or runtime is distributed by this change.
+
+Project-wide attribution policy: record all reused third-party code, models, fonts,
+assets and dependencies, including source links, versions and applicable
+licences/notices before distribution. Retain upstream copyright notices.
+See in-app Settings > Voice credits & third-party acknowledgements.
+Additional upstream links: https://www.chromium.org/
+https://github.com/supabase/supabase-js

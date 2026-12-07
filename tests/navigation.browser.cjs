@@ -20,7 +20,10 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    const visible=async selector=>assert.ok(await page.locator(selector).isVisible(),selector+' should be visible');
    const hidden=async selector=>assert.ok(!(await page.locator(selector).isVisible()),selector+' should be hidden');
    const waitSaved=async()=>{try{await page.waitForFunction(()=>document.getElementById('save').textContent==='Saved on this device',{},{timeout:10000});}catch(e){const state=await page.evaluate(()=>({status:document.getElementById('save').textContent,writes:writes.size,failures:failures.size,metadataWrites,failedMetadata:failedMetadata.size}));throw Error('Save state: '+JSON.stringify(state)+'; page errors: '+JSON.stringify(errors),{cause:e});}};
-   await visible('.hero');await go('library');await visible('#books');await hidden('.hero');
+   await visible('.hero');
+   if(viewport.width>=896){const boxes=await page.evaluate(()=>{const n=document.getElementById('sr-nav').getBoundingClientRect(),c=document.querySelector('.sr-content').getBoundingClientRect();return {navRight:n.right,contentLeft:c.left,gap:getComputedStyle(document.querySelector('.sr-content')).gap};});assert.ok(boxes.contentLeft-boxes.navRight>=20);assert.equal(boxes.gap,'24px');}
+   else assert.equal(await page.locator('.sr-content').evaluate(el=>getComputedStyle(el).display),'contents');
+   await go('library');await visible('#books');await hidden('.hero');
    await page.locator('#newBook').click();await visible('#edit');await page.locator('#title').fill('Café story');await page.locator('#text').fill('First chapter text.');
    await waitSaved();
    const saved=await page.evaluate(async()=>({title:(await result(db.transaction('books').objectStore('books').get(book.id))).title,text:chapterContent(await result(db.transaction('texts').objectStore('texts').get(chapter.id))).text}));
@@ -31,7 +34,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await page.locator('[data-sr-use-voice="bm_george"]').click();assert.equal(await page.locator('[data-sr-use-voice="bm_george"]').getAttribute('aria-pressed'),'true');
    await waitSaved();
    await go('listen');await visible('#listen');await hidden('#edit');
-   await go('settings');await visible('#prefs');await go('account');await visible('[data-sr-screen="account"]');
+   await go('settings');await visible('#prefs');await visible('#sr-credits');await page.locator('#sr-credits summary').click();assert.ok(await page.locator('#sr-credits a[href="https://github.com/hexgrad/kokoro"]').isVisible());assert.ok(await page.locator('#sr-credits a[href="https://github.com/mozilla/pdf.js"]').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'credits should fit viewport');await go('account');await visible('[data-sr-screen="account"]');
    await go('help');await visible('#guide');await page.locator('#sr-route-back').click();await visible('[data-sr-screen="account"]');
    await go('home');await page.locator('#sr-home-import').click();await visible('#sr-import-file');
    await page.locator('#sr-import-file').setInputFiles({name:'Test import.txt',mimeType:'text/plain',buffer:Buffer.from('Chapter 1\nImported text.\nChapter 2\nSecond section.')});

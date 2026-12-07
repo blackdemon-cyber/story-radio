@@ -27,6 +27,10 @@ The Story Radio licence applies to its original code, not to the third-party mod
 
 **Thank you to the people behind these projects. Story Radio would not be possible in its current form without their work.**
 
+### Third-party attribution policy
+
+Story Radio credits all reused third-party code, models, fonts, assets and dependencies, not only AI voices. Before distributing a new dependency, record its source, version, licence and required copyright notices. See [third-party notices](reader/THIRD-PARTY.txt) and the in-app **Settings → Voice credits & third-party acknowledgements** in development builds. The credits list supplements, not replaces, upstream licence files.
+
 ## Download Story Radio
 
 [Download installers from GitHub Releases](https://github.com/blackdemon-cyber/story-radio/releases/latest).

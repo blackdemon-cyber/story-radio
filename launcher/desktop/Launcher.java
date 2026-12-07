@@ -198,7 +198,7 @@ public final class Launcher {
         System.setProperty("org.eclipse.swt.browser.EdgeDataDir",Path.of(System.getProperty("user.home"),".story-radio","webview").toString());
         Display display=new Display();Shell shell=new Shell(display);HttpServer server=null;
         try{
-            shell.setText("Story Radio");shell.setLayout(new FillLayout());shell.setSize(820,800);
+            shell.setText("Story Radio");shell.setLayout(new FillLayout());var workArea=display.getPrimaryMonitor().getClientArea();shell.setSize(Math.min(1280,workArea.width),Math.min(880,workArea.height));
             final Browser[] authReader={null};
             server=serve(callback->display.asyncExec(()->{
                 Browser reader=authReader[0];
@@ -218,7 +218,7 @@ public final class Launcher {
                 public void changing(LocationEvent e){
                     if(e.location.startsWith(BASE)||e.location.equals("about:blank"))return;
                     e.doit=false;
-                    if(e.location.equals(ISSUES)||e.location.startsWith(ISSUES+"/"))external(shell,e.location);
+                    if(e.location.equals(ISSUES)||e.location.startsWith(ISSUES+"/")||java.util.Set.of("https://github.com/hexgrad/kokoro","https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX","https://www.npmjs.com/package/kokoro-js","https://github.com/huggingface/transformers.js","https://github.com/microsoft/onnxruntime","https://github.com/espeak-ng/espeak-ng","https://github.com/xenova/phonemizer.js","https://github.com/k2-fsa/sherpa-onnx","https://github.com/coqui-ai/TTS","https://github.com/idiap/coqui-ai-TTS","https://github.com/eclipse-platform/eclipse.platform.swt","https://github.com/stleary/JSON-java","https://adoptium.net/","https://developer.android.com/jetpack/androidx","https://github.com/electron/electron","https://www.chromium.org/","https://github.com/mozilla/pdf.js","https://github.com/Hopding/pdf-lib","https://github.com/supabase/supabase-js").contains(e.location))external(shell,e.location);
                 }
             });
             if(!initialiseBrowser(reader,shell,display)){
