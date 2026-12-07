@@ -45,3 +45,17 @@ https://github.com/Hopding/pdf-lib
 https://www.npmjs.com/package/pdf-lib/v/1.17.1
 
 Supabase JS SDK (MIT), bundled by scripts/prepare_supabase.py; licence: supabase-sdk/LICENSE.txt.
+
+AI voice attribution: the Kokoro model is by hexgrad and contributors; the
+ONNX export is by ONNX Community. Optional Android Kokoro packs are provided
+by k2-fsa/sherpa-onnx contributors, not bundled by Story Radio.
+https://github.com/hexgrad/kokoro
+https://github.com/k2-fsa/sherpa-onnx
+
+Planned only (not bundled or currently supported): Coqui XTTS-v2.
+Original toolkit: https://github.com/coqui-ai/TTS (MPL-2.0)
+Maintained toolkit: https://github.com/idiap/coqui-ai-TTS (MPL-2.0)
+Model: https://huggingface.co/coqui/XTTS-v2
+Model licence (noncommercial model and outputs):
+https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt
+No Coqui model or runtime is distributed by this change.

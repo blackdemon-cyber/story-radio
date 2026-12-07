@@ -8,6 +8,25 @@ A free AA reading tool for people that I don't want to pay for AI reading tools 
 
 Copyright © 2026 blackdemon-cyber. You may use, modify and share Story Radio’s original code for free for noncommercial purposes. Commercial use, including selling a modified version, requires prior written permission. [Read the licence](LICENSE) · [Request commercial permission](https://github.com/blackdemon-cyber/story-radio/issues/new?title=Commercial%20licence%20request) · [Third-party notices](reader/THIRD-PARTY.txt)
 
+## AI voice credits — support the original creators
+
+Story Radio is an independent reading and listening application. I develop the reading experience and integrate existing speech technology; I did not create or train the third-party AI voice models used by Story Radio, and I do not claim ownership of them.
+
+The ability to offer free AI narration is made possible by the researchers, developers and contributors who share their work. If you enjoy these voices, please visit their original projects, give them a star where available, share their work, report useful feedback or contribute directly if you can. They deserve recognition for the technology behind the voices.
+
+| Voice model or technology | Original project and creators | Availability |
+| --- | --- | --- |
+| Kokoro-82M | [hexgrad and contributors — model](https://huggingface.co/hexgrad/Kokoro-82M) · [source repository](https://github.com/hexgrad/kokoro) | Bundled offline narration; Apache-2.0 |
+| Kokoro ONNX and browser inference | [ONNX Community model export](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) · [kokoro-js](https://www.npmjs.com/package/kokoro-js) · [Transformers.js](https://github.com/huggingface/transformers.js) | Bundled runtime |
+| Additional Android Kokoro voices | [k2-fsa / sherpa-onnx contributors](https://github.com/k2-fsa/sherpa-onnx) · [Kokoro voice pack and samples](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) | Optional external engine |
+| Coqui XTTS-v2 | [Original Coqui TTS team](https://github.com/coqui-ai/TTS) · [XTTS-v2 model](https://huggingface.co/coqui/XTTS-v2) · [Idiap Research Institute and community-maintained toolkit](https://github.com/idiap/coqui-ai-TTS) | Planned optional desktop engine; not currently included |
+
+Device-provided voices are credited to their respective engine providers; their availability and terms vary. Story Radio is not affiliated with or endorsed by these projects.
+
+The Story Radio licence applies to its original code, not to the third-party models or libraries. Each keeps its own licence. In particular, XTTS-v2 is subject to the [Coqui Public Model License](https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt), which restricts the model and its outputs to noncommercial use; the Coqui toolkit uses MPL-2.0. Please see the [third-party notices](reader/THIRD-PARTY.txt) for bundled components and licence information.
+
+**Thank you to the people behind these projects. Story Radio would not be possible in its current form without their work.**
+
 ## Download Story Radio
 
 [Download installers from GitHub Releases](https://github.com/blackdemon-cyber/story-radio/releases/latest).
