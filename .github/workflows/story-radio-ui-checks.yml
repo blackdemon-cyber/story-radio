@@ -1,7 +1,7 @@
 name: Story Radio UI development checks
 on:
   push:
-    branches: [story-radio-ui-foundation]
+    branches: [story-radio-ui-foundation, story-radio-security-review]
   pull_request:
     paths:
       - 'reader/**'

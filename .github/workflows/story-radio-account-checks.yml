@@ -1,7 +1,7 @@
 name: Story Radio account policy checks
 on:
   push:
-    branches: [story-radio-ui-foundation]
+    branches: [story-radio-ui-foundation, story-radio-security-review]
     paths:
       - 'supabase/**'
       - 'tests/sql/**'
@@ -38,4 +38,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/auth_fixture.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206080500_story_radio_profiles.sql
       - name: Test profile ownership and username constraints
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/profiles_rls.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/profiles_rls.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/profiles_privileges.sql
