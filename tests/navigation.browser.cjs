@@ -12,7 +12,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
  const server=http.createServer(serve);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await chromium.launch({headless:true});const base='http://127.0.0.1:'+server.address().port;
  try{
-  for(const viewport of [{width:1440,height:900},{width:800,height:1100},{width:390,height:844}]){
+  for(const viewport of [{width:1440,height:900},{width:960,height:720},{width:800,height:1100},{width:390,height:844}]){
    const context=await browser.newContext({viewport}),page=await context.newPage();const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base+'/');await page.waitForFunction(()=>window.srLibraryReady===true);
