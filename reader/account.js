@@ -78,12 +78,13 @@ function install(doc){
   const get=id=>doc.getElementById(id),form=get("sr-account-login");
   if(!form)return;
   const status=get("sr-account-status"),email=get("sr-account-email"),password=get("sr-account-password"),guest=get("sr-account-guest"),signed=get("sr-account-signed"),username=get("sr-account-username"),profileForm=get("sr-account-profile");
-  let session=null,busy=false,waiting=false,deadline=0;
+  let session=null,busy=false,waiting=false,deadline=0,starting=false,queuedReturn=null;
   const googleButton=get('sr-account-google'),cancelButton=get('sr-account-google-cancel');
   const desktop=globalThis.StoryRadioDesktopAuth;
   const windows=typeof globalThis.srWindowsAuthOpen==='function';
   const supported=(!!desktop||windows)&&typeof createGoogleFlow==='function';
   async function openExternal(url){if(desktop)return desktop.open(url);if(!windows||globalThis.srWindowsAuthOpen(url)!==true)throw Error('Could not open Google sign-in.');}
+  async function cancelExternal(){try{if(desktop?.cancel)await desktop.cancel();else if(windows&&typeof globalThis.srWindowsAuthCancel==="function")globalThis.srWindowsAuthCancel();}catch{/* Local cancellation remains effective. */}}
   const tell=s=>{status.textContent=s;};
   function render(){
     const current=session?.active();guest.hidden=!!current;signed.hidden=!current;
@@ -105,19 +106,30 @@ function install(doc){
     try{await work();}catch(e){tell(accountErrorMessage(e));}
     finally{busy=false;render();}
   }
-  googleButton?.addEventListener("click",()=>run(async()=>{
-    if(!supported||waiting)return;
-    await getSession().startGoogle("http://127.0.0.1:37941/auth-return",openExternal);
-    waiting=true;deadline=Date.now()+600000;tell("Complete Google sign-in in your browser.");
-  }));
-  cancelButton?.addEventListener("click",()=>{if(busy)return;session?.cancelGoogle();waiting=false;render();tell("Google sign-in cancelled.");});
-  doc.defaultView.addEventListener("sr-google-return",event=>{
+  function receiveGoogleReturn(url){
+    if(typeof url!=="string")return;
+    if(starting){if(queuedReturn===null)queuedReturn=url;return;}
     if(!waiting||busy)return;
     waiting=false;
-    run(async()=>{await getSession().finishGoogle(event.detail);tell("Signed in. Your stories are still local.");try{username.value=await session.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
+    run(async()=>{await getSession().finishGoogle(url);tell("Signed in. Your stories are still local.");try{username.value=await session.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
+  }
+  googleButton?.addEventListener("click",async()=>{
+    if(!supported||waiting||busy)return;
+    starting=true;queuedReturn=null;
+    await run(async()=>{
+      try{await getSession().startGoogle("http://127.0.0.1:37941/auth-return",openExternal);}
+      catch(e){await cancelExternal();throw e;}
+      waiting=true;deadline=Date.now()+600000;tell("Complete Google sign-in in your browser.");
+    });
+    starting=false;
+    const url=queuedReturn;queuedReturn=null;
+    if(waiting&&url!==null)receiveGoogleReturn(url);
   });
+  function cancelPending(message){if(busy||!waiting)return;run(async()=>{session?.cancelGoogle();waiting=false;queuedReturn=null;await cancelExternal();tell(message);});}
+  cancelButton?.addEventListener("click",()=>cancelPending("Google sign-in cancelled."));
+  doc.defaultView.addEventListener("sr-google-return",event=>receiveGoogleReturn(event.detail));
   doc.addEventListener("sr-library-ready",render);
-  doc.defaultView.setInterval(()=>{if(waiting&&!busy&&Date.now()>=deadline){session?.cancelGoogle();waiting=false;render();tell("Google sign-in expired. Try again.");}},1000);
+  doc.defaultView.setInterval(()=>{if(waiting&&!busy&&Date.now()>=deadline){cancelPending("Google sign-in expired. Try again.");}},1000);
   form.addEventListener("submit",e=>{
     e.preventDefault();if(busy||waiting)return;
     const address=email.value.trim(),secret=password.value;password.value="";

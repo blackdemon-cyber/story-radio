@@ -60,7 +60,7 @@ public final class Launcher {
                     x.getResponseHeaders().set("Cache-Control","no-store");
                     x.getResponseHeaders().set("Referrer-Policy","no-referrer");
                     x.getResponseHeaders().set("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'");
-                    if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host"))||!"GET".equals(x.getRequestMethod())||!"/auth-return".equals(x.getRequestURI().getRawPath())||x.getRequestURI().isAbsolute()){
+                    if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host"))||!"GET".equals(x.getRequestMethod())||!"/auth-return".equals(x.getRequestURI().getRawPath())||x.getRequestURI().isAbsolute()||(x.getRequestHeaders().getFirst("Sec-Fetch-Dest")!=null&&!"document".equals(x.getRequestHeaders().getFirst("Sec-Fetch-Dest")))){
                         x.sendResponseHeaders(400,-1);return;
                     }
                     Map<String,String> q;
@@ -146,7 +146,7 @@ public final class Launcher {
         }
     }
     // Exercise the actual system webview and the same offline worker used by Play.
-    private static void verifyReader(Browser reader,Display display){
+    private static void verifyReader(Browser reader,Display display,boolean[] verified){
         long deadline=System.nanoTime()+180_000_000_000L;
         Runnable check=new Runnable(){
             public void run(){
@@ -158,7 +158,7 @@ public final class Launcher {
                         if (!window.radioVerification) {
                           window.radioVerification='testing playback';
                           (async()=>{
-                            if(typeof window.srWindowsAuthOpen!=='function'||window.srWindowsAuthOpen('https://example.invalid/')!==false)
+                            if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function'||document.getElementById('sr-account-google')?.disabled!==false||window.srWindowsAuthOpen('https://example.invalid/')!==false||window.srWindowsAuthCancel()!==true)
                                throw Error('Desktop authentication bridge missing or unsafe');
                              const sleep=ms=>new Promise(r=>setTimeout(r,ms));
                             async function verifyMedia(getMedia){
@@ -183,7 +183,7 @@ public final class Launcher {
                         }
                         """);
                 }catch(RuntimeException e){System.err.println(e);}
-                if("passed".equals(state)){System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
+                if("passed".equals(state)){verified[0]=true;System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
                 if(System.nanoTime()>deadline || (state!=null && state.startsWith("error")))throw new IllegalStateException("Desktop narration check: "+state);
                 display.timerExec(500,this);
             }
@@ -233,10 +233,18 @@ public final class Launcher {
                     return true;
                 }
             };
+            new BrowserFunction(reader,"srWindowsAuthCancel"){
+                @Override public Object function(Object[] args){
+                    if(!reader.getUrl().startsWith(BASE)||args.length!=0)return false;
+                    authDeadline.set(0);return true;
+                }
+            };
             if(!reader.setUrl(BASE))throw new IllegalStateException("Could not open the local reader.");
-            if(verify)verifyReader(reader,display);
+            boolean[] verified={false};
+            if(verify)verifyReader(reader,display,verified);
             while(!shell.isDisposed())if(!display.readAndDispatch())display.sleep();
-        }catch(java.net.BindException e){message(shell,"Close the other Story Radio window or launcher and open the app again.",SWT.OK);}
+            if(verify&&!verified[0])throw new IllegalStateException("Desktop verification did not finish.");
+        }catch(java.net.BindException e){if(verify)throw new IllegalStateException(e);message(shell,"Close the other Story Radio window or launcher and open the app again.",SWT.OK);}
         catch(Exception | SWTError e){if(verify)throw new IllegalStateException(e);message(shell,"Story Radio could not open its reader. "+e.getMessage(),SWT.OK);}
         finally{if(server!=null)server.stop(0);display.dispose();}
     }
