@@ -1,7 +1,7 @@
 name: Verify Windows authentication adapter
 on:
   push:
-    branches: [story-radio-ui-foundation]
+    branches: [story-radio-ui-foundation, story-radio-security-review]
     paths:
       - 'launcher/desktop/**'
       - 'launcher/shared/**'
