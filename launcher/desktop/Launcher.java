@@ -122,6 +122,29 @@ public final class Launcher {
         },"release-check");
         thread.setDaemon(true);thread.start();
     }
+    // Initialise the native browser in a visible shell before registering JavaScript bridges.
+    // Wait for an inert page, not the account UI, so the bridge exists before account.js runs.
+    private static boolean initialiseBrowser(Browser reader,Shell shell,Display display){
+        boolean[] loaded={false},expired={false};
+        ProgressListener listener=new ProgressAdapter(){
+            @Override public void completed(ProgressEvent event){loaded[0]=true;}
+        };
+        Runnable timeout=()->expired[0]=true;
+        reader.addProgressListener(listener);
+        display.timerExec(30000,timeout);
+        try{
+            shell.open();
+            if(!reader.setUrl("about:blank"))throw new IllegalStateException("Could not initialise the desktop browser.");
+            while(!shell.isDisposed()&&!loaded[0]&&!expired[0])
+                if(!display.readAndDispatch())display.sleep();
+            if(shell.isDisposed())return false;
+            if(!loaded[0])throw new IllegalStateException("Desktop browser initialisation timed out.");
+            return true;
+        }finally{
+            display.timerExec(-1,timeout);
+            if(!reader.isDisposed())reader.removeProgressListener(listener);
+        }
+    }
     // Exercise the actual system webview and the same offline worker used by Play.
     private static void verifyReader(Browser reader,Display display){
         long deadline=System.nanoTime()+180_000_000_000L;
@@ -135,7 +158,9 @@ public final class Launcher {
                         if (!window.radioVerification) {
                           window.radioVerification='testing playback';
                           (async()=>{
-                            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            if(typeof window.srWindowsAuthOpen!=='function'||window.srWindowsAuthOpen('https://example.invalid/')!==false)
+                               throw Error('Desktop authentication bridge missing or unsafe');
+                             const sleep=ms=>new Promise(r=>setTimeout(r,ms));
                             async function verifyMedia(getMedia){
                               for(let i=0;i<500;i++){
                                 const media=getMedia();
@@ -188,14 +213,6 @@ public final class Launcher {
             item(menu,"Open previous browser bookshelf",()->external(shell,BASE));
             Browser reader=new Browser(shell,SWT.getPlatform().equals("win32")?SWT.EDGE:SWT.NONE);
             authReader[0]=reader;
-            new BrowserFunction(reader,"srWindowsAuthOpen"){
-                @Override public Object function(Object[] args){
-                    if(!reader.getUrl().startsWith(BASE)||args.length!=1||!(args[0] instanceof String url)||!authorizationUrl(url))return false;
-                    authDeadline.set(System.currentTimeMillis()+600000);
-                    if(!org.eclipse.swt.program.Program.launch(url)){authDeadline.set(0);return false;}
-                    return true;
-                }
-            };
             check.addListener(SWT.Selection,e->update(shell,display,check,reader));
             reader.addLocationListener(new LocationAdapter(){
                 public void changing(LocationEvent e){
@@ -204,7 +221,20 @@ public final class Launcher {
                     if(e.location.equals(ISSUES)||e.location.startsWith(ISSUES+"/"))external(shell,e.location);
                 }
             });
-            reader.setUrl(BASE);shell.open();if(verify)verifyReader(reader,display);
+            if(!initialiseBrowser(reader,shell,display)){
+                if(verify)throw new IllegalStateException("Desktop browser closed before verification.");
+                return;
+            }
+            new BrowserFunction(reader,"srWindowsAuthOpen"){
+                @Override public Object function(Object[] args){
+                    if(!reader.getUrl().startsWith(BASE)||args.length!=1||!(args[0] instanceof String url)||!authorizationUrl(url))return false;
+                    authDeadline.set(System.currentTimeMillis()+600000);
+                    if(!org.eclipse.swt.program.Program.launch(url)){authDeadline.set(0);return false;}
+                    return true;
+                }
+            };
+            if(!reader.setUrl(BASE))throw new IllegalStateException("Could not open the local reader.");
+            if(verify)verifyReader(reader,display);
             while(!shell.isDisposed())if(!display.readAndDispatch())display.sleep();
         }catch(java.net.BindException e){message(shell,"Close the other Story Radio window or launcher and open the app again.",SWT.OK);}
         catch(Exception | SWTError e){if(verify)throw new IllegalStateException(e);message(shell,"Story Radio could not open its reader. "+e.getMessage(),SWT.OK);}

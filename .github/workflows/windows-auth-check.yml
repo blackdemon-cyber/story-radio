@@ -34,3 +34,23 @@ jobs:
         run: |
           java -cp "build/auth-check;build/auth-check/*" radio.WindowsAuthCheck
           exit $LASTEXITCODE
+  windows-package:
+    needs: windows-auth
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Build development Windows installer
+        shell: bash
+        env: {RADIO_VERIFY: 1}
+        run: |
+          python scripts/prepare.py
+          python scripts/desktop.py
+      - name: Verify native reader, authentication bridge and offline playback
+        run: java -cp 'build/lib/*' radio.Launcher --verify-reader
+      - uses: actions/upload-artifact@v4
+        with: {name: desktop-windows-2022, path: 'out/*', compression-level: 0}
