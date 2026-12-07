@@ -30,19 +30,25 @@ function createAccountSession(createClient,config){
   async function startGoogle(redirectTo,openExternal){
     if(active()||google)throw Error("Sign out or cancel the current login first.");
     const candidate=fresh(),flow=createGoogleFlow({client:candidate,projectUrl:config.url,redirectTo,openExternal});
-    google={candidate,flow};
-    try{await flow.start();}catch(e){google=null;throw e;}
+    const attempt={candidate,flow};google=attempt;
+    try{await flow.start();}catch(e){if(google===attempt)google=null;throw e;}
   }
   function cancelGoogle(){google?.flow.cancel();google=null;}
   async function finishGoogle(url){
     const attempt=google;if(!attempt)throw Error("No active Google sign-in.");
+    let exchanged=false;
     try{
       const result=await attempt.flow.finish(url);
+      exchanged=true;
       const expiry=Number(result.session.expires_at)*1000;
       if(!Number.isFinite(expiry)||expiry<=Date.now()||google!==attempt)throw Error("The session has expired. Sign in again.");
       client=attempt.candidate;user={id:result.user.id,email:result.user.email||""};expires=expiry;
       return {...user};
-    }finally{google=null;}
+    }catch(e){
+      // The flow cleans up its own failures; clean up a successful exchange rejected here.
+      if(exchanged){try{await attempt.candidate.auth.signOut({scope:"local"});}catch{}}
+      throw e;
+    }finally{if(google===attempt)google=null;}
   }
   function requireSession(){const identity=active();if(!identity)throw Error("Sign in again to manage your profile.");return {client,id:identity.id};}
   async function profile(){
@@ -63,6 +69,10 @@ function createAccountSession(createClient,config){
     return value;
   }
   return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername,startGoogle,finishGoogle,cancelGoogle};
+}
+function accountErrorMessage(e){
+  const safeGoogleErrors=new Set(["Sign out or cancel the current login first.","Google sign-in was declined or failed.","No active Google sign-in.","No active Google sign-in. Start again.","Invalid Google authorization request.","Invalid authentication configuration.","Invalid authentication code.","Unexpected authentication callback.","An authentication request is already active."]);
+  return e instanceof Error&&(/^(Could not|Sign in again|Use 3|That username|Account support|The session|Sign out before)/.test(e.message)||safeGoogleErrors.has(e.message))?e.message:"Account request failed. Check your internet connection and try again.";
 }
 function install(doc){
   const get=id=>doc.getElementById(id),form=get("sr-account-login");
@@ -92,7 +102,7 @@ function install(doc){
   }
   async function run(work){
     if(busy)return;busy=true;render();
-    try{await work();}catch(e){tell(e instanceof Error&&/^(Could not|Sign in again|Use 3|That username|Account support|The session|Sign out before)/.test(e.message)?e.message:"Account request failed. Check your internet connection and try again.");}
+    try{await work();}catch(e){tell(accountErrorMessage(e));}
     finally{busy=false;render();}
   }
   googleButton?.addEventListener("click",()=>run(async()=>{
@@ -120,6 +130,6 @@ function install(doc){
   doc.defaultView.setInterval(()=>{if(!busy&&!signed.hidden&&!session?.active()){render();tell("Your session expired. Sign in again when online.");}},1000);
   render();
 }
-if(typeof module!=="undefined")module.exports={createAccountSession};
+if(typeof module!=="undefined")module.exports={createAccountSession,accountErrorMessage};
 if(typeof document!=="undefined")install(document);
 })();
