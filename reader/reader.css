@@ -171,3 +171,24 @@ body[data-sr-theme="dark"]:not(.contrast) .sr-nav [aria-current="page"]{backgrou
 :root{--paper:#f2edf9;--card:#fff;--ink:#241b36;--muted:#5c506e;--accent:#6440ad;--wash:#e5d9fa;--soft:#f3ecfc;--line:#c7b7df}
 body:not(.contrast) :is(#resume,#play,#newBook,#sr-home-new,#sr-import-confirm,#sr-export-text,#add-character){background:var(--accent);border-color:var(--accent);color:white}
 body[data-sr-theme="dark"]:not(.contrast) :is(#resume,#play,#newBook,#sr-home-new,#sr-import-confirm,#sr-export-text,#add-character){color:#18131f}
+
+/* Home: premium local-first dashboard, shared colour tokens. */
+.sr-eyebrow{font-size:.72em;letter-spacing:.12em;font-weight:750;color:var(--muted);margin:0 0 .35rem}
+.hero .sr-eyebrow{margin:0 0 .45rem}
+.sr-home-actions{margin-block:1.2rem}
+.sr-home-section-heading{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;margin-bottom:.85rem}
+.sr-home-section-heading h2{font:600 clamp(1.25rem,2.5vw,1.7rem)/1.25 Georgia,serif;letter-spacing:-.025em}
+.sr-home-section-heading>p,#sr-home-shelf-count{color:var(--muted);font-size:.9em}
+.sr-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.sr-home-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:.6rem;padding:clamp(.85rem,2vw,1.45rem);background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;min-height:7.75rem}
+.sr-home-card svg{color:var(--accent);flex:none}
+.sr-home-card strong{font-size:1em;line-height:1.25}
+.sr-home-card span{font-size:.84em;color:var(--muted);line-height:1.45;font-weight:400}
+.sr-home-card:hover,.sr-home-book:hover{background:var(--soft)}
+.sr-home-shelf-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem;margin-top:.85rem}
+.sr-home-book{display:flex;align-items:center;text-align:left;gap:.7rem;padding:.75rem;min-width:0;min-height:4.5rem}
+.sr-home-book-mark{display:grid;place-items:center;flex:none;width:2.4rem;aspect-ratio:2/3;border-radius:4px 8px 8px 4px;background:var(--wash);color:var(--ink);font:700 .8rem Georgia,serif;box-shadow:inset 3px 0 #0002}
+.sr-home-book strong{min-width:0;font-size:.9em;overflow-wrap:anywhere}
+@media(min-width:70rem){.sr-home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:24rem){.sr-home-grid{gap:.6rem}.sr-home-card{padding:.75rem}}
+body.extra-type .sr-home-grid{grid-template-columns:1fr}

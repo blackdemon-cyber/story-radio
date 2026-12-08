@@ -20,7 +20,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    const visible=async selector=>assert.ok(await page.locator(selector).isVisible(),selector+' should be visible');
    const hidden=async selector=>assert.ok(!(await page.locator(selector).isVisible()),selector+' should be hidden');
    const waitSaved=async()=>{try{await page.waitForFunction(()=>document.getElementById('save').textContent==='Saved on this device',{},{timeout:10000});}catch(e){const state=await page.evaluate(()=>({status:document.getElementById('save').textContent,writes:writes.size,failures:failures.size,metadataWrites,failedMetadata:failedMetadata.size}));throw Error('Save state: '+JSON.stringify(state)+'; page errors: '+JSON.stringify(errors),{cause:e});}};
-   await visible('.hero');
+   await visible('.hero');await visible('.sr-home-grid');assert.equal(await page.locator('.sr-home-card').count(),4);await visible('#sr-home-shelf-list');
    if(viewport.width<=640){
     await visible('#sr-more-toggle');await hidden('[data-sr-route="settings"]');
     const bounds=await page.locator('#sr-nav').boundingBox();assert.ok(bounds.height<110 && bounds.y>viewport.height-120,'compact bottom navigation');
@@ -43,7 +43,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await go('listen');await visible('#listen');await hidden('#edit');
    await go('settings');await visible('#prefs');await page.locator('#sr-theme').selectOption('dark');assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'dark');await page.locator('#contrast').check();assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--paper').trim()),'#fff');await page.locator('#contrast').uncheck();await visible('#sr-credits');await page.locator('#sr-credits summary').click();assert.ok(await page.locator('#sr-credits a[href="https://github.com/hexgrad/kokoro"]').isVisible());assert.ok(await page.locator('#sr-credits a[href="https://github.com/mozilla/pdf.js"]').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'credits should fit viewport');await go('account');await visible('[data-sr-screen="account"]');
    await go('help');await visible('#guide');await page.locator('#sr-route-back').click();await visible('[data-sr-screen="account"]');
-   await go('home');await page.locator('#sr-home-import').click();await visible('#sr-import-file');
+   await go('home');assert.match(await page.locator('#sr-home-shelf-count').textContent(),/stories on this device/);await page.getByRole('button',{name:'Open Café story in Writing Studio',exact:true}).click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');await go('home');await page.locator('#sr-home-import').click();await visible('#sr-import-file');
    await page.locator('#sr-import-file').setInputFiles({name:'Test import.txt',mimeType:'text/plain',buffer:Buffer.from('Chapter 1\nImported text.\nChapter 2\nSecond section.')});
    await page.locator('#sr-import-confirm').waitFor({state:'visible'});
    await page.evaluate(()=>{window.releaseTestLibrary=beginLibraryOperation('test operation');});

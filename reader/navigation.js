@@ -50,6 +50,24 @@ function installStoryNavigation(doc){
       button.setAttribute("aria-pressed",String(active));button.textContent=active?"Current narrator":"Use as narrator";button.disabled=active||opening;
     }
   }
+  function renderHomeShelf(){
+    if(!ready)return;
+    const list=get("sr-home-shelf-list"),count=get("sr-home-shelf-count");
+    if(!list||!count)return;
+    count.textContent=books.length+" "+(books.length===1?"story":"stories")+" on this device";
+    list.replaceChildren();
+    const selected=book?.id;
+    const rows=[...books].sort((a,b)=>Number(b.id===selected)-Number(a.id===selected)).slice(0,4);
+    for(const b of rows){
+      const button=doc.createElement("button"),mark=doc.createElement("span"),title=doc.createElement("strong");
+      button.type="button";button.className="sr-home-book";button.dataset.srHomeBook=b.id;button.disabled=opening;
+      mark.className="sr-home-book-mark";mark.setAttribute("aria-hidden","true");mark.textContent="SR";
+      title.textContent=b.title||"Untitled book";
+      button.setAttribute("aria-label","Open "+title.textContent+" in Writing Studio");
+      button.append(mark,title);button.addEventListener("click",()=>openStory(b.id,"write"));list.append(button);
+    }
+    if(!rows.length){const p=doc.createElement("p");p.textContent="Start writing or import a story to fill your shelf.";list.append(p);}
+  }
   function renderDiscover(){
     if(!ready)return;
     const rows=srSearchBooks(books,get("sr-discover-query").value),list=get("sr-discover-results");
@@ -78,6 +96,7 @@ function installStoryNavigation(doc){
     if(route==="help")get("guide").open=true;
     if(route==="voices"){get("voiceSettings").open=true;refreshVoice();}
     if(route==="discover")renderDiscover();
+    if(route==="home")renderHomeShelf();
     if(focusHeading)focus(heading);
   }
   function navigate(route,{backward=false,focusHeading=true,fromReader=false}={}){
@@ -92,13 +111,13 @@ function installStoryNavigation(doc){
   }
   async function openStory(id,route){
     if(!ready||opening)return;
-    const origin=state.current();opening=true;renderDiscover();refreshVoice();announce("Opening saved story…");
+    const origin=state.current();opening=true;renderDiscover();refreshVoice();renderHomeShelf();announce("Opening saved story…");
     try{
       if(book?.id!==id)await selectBook(id);
       if(book?.id!==id)throw Error("Story not available.");
       if(state.current()===origin)navigate(route);
     }catch{announce("Could not open the story. Try selecting it again.");}
-    finally{opening=false;renderDiscover();refreshVoice();}
+    finally{opening=false;renderDiscover();refreshVoice();renderHomeShelf();}
   }
   function startWriting(){if(!ready)return;get("newBook").click();focus(get("title"));}
   function openImport(){if(!navigate("library"))return;get("sr-import").open=true;focus(get("sr-import-file"));}
@@ -126,9 +145,9 @@ function installStoryNavigation(doc){
   get("sr-discover-query").addEventListener("input",renderDiscover);
   doc.querySelector(".mast a")?.addEventListener("click",e=>{e.preventDefault();navigate("help");});
   doc.addEventListener("sr-reader-view",e=>{if(!applying&&ready)navigate(e.detail,{fromReader:true,focusHeading:false});});
-  doc.addEventListener("sr-library-selection",()=>{if(ready){renderDiscover();refreshVoice();}});
+  doc.addEventListener("sr-library-selection",()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();}});
   get("voice").addEventListener("change",refreshVoice);
-  const observer=new doc.defaultView.MutationObserver(()=>{if(ready){renderDiscover();refreshVoice();}});
+  const observer=new doc.defaultView.MutationObserver(()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();}});
   observer.observe(get("books"),{childList:true,subtree:true,characterData:true});
   function initialise(){if(ready)return;ready=true;makeVoices();render(false);}
   doc.addEventListener("sr-library-ready",initialise,{once:true});
