@@ -52,3 +52,7 @@ Status vocabulary: **verified** means checked against current source or observed
 Do not mark the security review complete merely because automated tests pass. Before recommending a public release: resolve licensing risk, verify publisher-signed updates and supply-chain integrity, publish an accurate privacy policy and implement account lifecycle controls, check live Supabase configuration with owner, pass native and browser regression suites, test live sign-in on the supported platforms, and coordinate integration with UI/core owners. Account persistence must use OS-protected storage with opt-in and sign-out cleanup; do not save passwords or refresh tokens in plaintext browser storage. Cloud sync must be separately opt-in; guest mode and stories stored on device remain available without an account.
 
 All validation uses test fixtures and disposable databases unless explicitly authorised. No live database change, public release, private key access, paid service or licence change was made in this pass.
+
+### Follow-up verification
+
+- B-15 browser runs 47981318540 and 47981433456 failed before exercising the backup because the harness used a random port, while transfer.js enables the desktop controls only on 127.0.0.1:37941. Corrected the harness to use that exact origin; rerun pending. The other navigation/CSP checks passed. Account-policy run 47981433434 and playback run 47981433693 passed. No protection was removed to make a test pass.

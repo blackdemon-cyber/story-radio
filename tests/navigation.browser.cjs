@@ -84,7 +84,8 @@ test('hostile backup cover is rejected and previously stored unsafe covers do no
   if(!file.startsWith(root+path.sep))throw Error('path');
   res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(await fs.readFile(file));}catch{res.end();}
  });
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ // The desktop backup UI is enabled only on its stable loopback origin.
+ await new Promise((resolve,reject)=>server.once('error',reject).listen(37941,'127.0.0.1',resolve));
  const browser=await chromium.launch({headless:true});
  try{
   const page=await browser.newPage();let requests=0;
