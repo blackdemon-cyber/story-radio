@@ -324,8 +324,21 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
   }
   editingSession=true;refreshDraft();
   const shift=next.length-old.length;
-  chapter.ranges=(chapter.ranges||[]).flatMap(r=>r.end<=start?[r]:r.start>=old.length-tail?[{...r,start:r.start+shift,end:r.end+shift}]:[]);
-  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
+  const end=old.length-tail;
+  chapter.ranges=(chapter.ranges||[]).flatMap(r=>{
+    if(r.end<=start)return [r];
+    if(r.start>=end)return [{...r,start:r.start+shift,end:r.end+shift}];
+    // An edit within one line inherits that speaker. Across speakers only
+    // keep the original, untouched portions on either side of the edit.
+    if(r.start<=start && end<=r.end){
+      return r.end+shift>r.start?[{...r,end:r.end+shift}]:[];
+    }
+    if(r.start<start)return [{...r,end:start}];
+    if(r.end>end)return [{...r,start:end+shift,end:r.end+shift}];
+    return [];
+  });
+  if(!next.trim() || (old && removed===old.length))localWrite('time-'+chapter.id,0);
+  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();saveText();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -553,7 +566,7 @@ function assignVoice(start,end,name){
     return [r.start<start?{...r,end:start}:null,r.end>end?{...r,start:end}:null].filter(Boolean);
   });
   ranges.push({start,end,name});chapter.ranges=ranges.sort((a,b)=>a.start-b.start);
-  localWrite('time-'+chapter.id,0);saveText();showResume();cover();
+  saveText();showResume();cover();
   clearUndo();
 }
 function drawCast(){
