@@ -44,9 +44,10 @@ function htmlStoryText(markup){
   // A template is inert: scripts, external images and links are never mounted.
   const template=document.createElement("template");template.innerHTML=markup;
   template.content.querySelectorAll("script,style,template,noscript,iframe,object,embed,head,title,svg,math").forEach(n=>n.remove());
-  const out=[];const block=new Set(["P","DIV","SECTION","ARTICLE","LI","BLOCKQUOTE","TR","H1","H2","H3","H4","H5","H6","BR"]);
+  const out=[];const block=new Set(["P","DIV","SECTION","ARTICLE","LI","BLOCKQUOTE","TR","H1","H2","H3","H4","H5","H6"]);
   function visit(node){
     if(node.nodeType===3){out.push(node.nodeValue);return;}
+    if(node.nodeName==="BR"){out.push("\n");return;}
     if(block.has(node.nodeName))out.push("\n");
     for(const child of node.childNodes)visit(child);
     if(block.has(node.nodeName))out.push("\n");
