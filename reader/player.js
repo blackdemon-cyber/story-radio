@@ -369,7 +369,27 @@ function wave(parts,hz){
   tag(0,'RIFF');v.setUint32(4,36+bytes,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,hz,true);v.setUint32(28,hz*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,bytes,true);return new Blob([buf,...parts],{type:'audio/wav'});
 }
 function spokenGroups(){
-  return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges).map(([line,pause,voice])=>[line,pause,effectiveVoice(voice)]);
+  const groups=[],ranges=chapter.ranges||[],narrator=$('voice').value;
+  let start=0,firstRange=0;
+  function append(end){
+    const local=[];
+    while(firstRange<ranges.length && ranges[firstRange].end<=start)firstRange++;
+    for(let i=firstRange;i<ranges.length && ranges[i].start<end;i++){
+      const r=ranges[i];
+      local.push({...r,start:Math.max(start,r.start)-start,end:Math.min(end,r.end)-start});
+    }
+    for(const [line,pause,voice] of castUnits(chapter.text.slice(start,end),narrator,book.cast||[],local)){
+      groups.push([line,pause,effectiveVoice(voice)]);
+    }
+  }
+  // Split before casting so a break can follow dialogue or fall inside a range.
+  for(const match of chapter.text.matchAll(/^[ \t]*(?:\*{3,}|-{3,}|_{3,}|\* +\* +\*)[ \t]*\r?$/gm)){
+    append(match.index);
+    if(groups.length)groups[groups.length-1][1]=1.5;
+    start=match.index+match[0].length;
+  }
+  append(chapter.text.length);
+  return groups;
 }
 async function recordingHash(groups,allowDevice=false){
     // Engine-owned speaker settings can change without exposing a voice ID.
