@@ -166,3 +166,8 @@ body[data-sr-theme="dark"]:not(.contrast) .sr-nav [aria-current="page"]{backgrou
  body.large-type,body.extra-type{padding-bottom:2rem}
  body[data-sr-theme="dark"]:not(.contrast) #sr-nav .sr-primary-route[aria-current="page"]{color:var(--ink);background:var(--wash)}
 }
+
+/* Shared approved palette on every screen size; explicit contrast overrides remain on body. */
+:root{--paper:#f2edf9;--card:#fff;--ink:#241b36;--muted:#5c506e;--accent:#6440ad;--wash:#e5d9fa;--soft:#f3ecfc;--line:#c7b7df}
+body:not(.contrast) :is(#resume,#play,#newBook,#sr-home-new,#sr-import-confirm,#sr-export-text,#add-character){background:var(--accent);border-color:var(--accent);color:white}
+body[data-sr-theme="dark"]:not(.contrast) :is(#resume,#play,#newBook,#sr-home-new,#sr-import-confirm,#sr-export-text,#add-character){color:#18131f}

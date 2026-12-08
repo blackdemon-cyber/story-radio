@@ -8,7 +8,11 @@ const assert=require('node:assert/strict');
       const group=page.locator('#'+id);
       if(!await group.evaluate(el=>el.open))await group.locator(':scope > summary').click();
     }
-    const go=(route,p=page)=>p.locator('[data-sr-route="'+route+'"]').click();
+    const go=async(route,p=page)=>{
+      const target=p.locator('[data-sr-route="'+route+'"]');
+      if(!(await target.isVisible()))await p.locator('#sr-more-toggle').click();
+      await target.click();
+    };
     page.on('pageerror',e=>console.error(e.message));
     const external=[];
     await page.route('**/*',route=>{
