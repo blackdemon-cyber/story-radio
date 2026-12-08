@@ -3,6 +3,7 @@ on:
   push:
     branches: [story-radio-security-review, main]
     paths:
+      - 'reader/update-public-key.pem'
       - 'launcher/shared/Updates.java'
       - 'launcher/electron/update-manifest.cjs'
       - 'launcher/electron/main.cjs'
@@ -12,7 +13,7 @@ on:
       - 'tests/UpdateManifestCheck.java'
       - '.github/workflows/signed-update-check.yml'
   pull_request:
-    paths: ['launcher/shared/Updates.java', 'launcher/electron/**', 'scripts/sign_update_manifest.py', 'scripts/verify_update_release.py', 'tests/update-manifest.test.cjs', 'tests/UpdateManifestCheck.java', '.github/workflows/signed-update-check.yml']
+    paths: ['reader/update-public-key.pem', 'launcher/shared/Updates.java', 'launcher/electron/**', 'scripts/sign_update_manifest.py', 'scripts/verify_update_release.py', 'tests/update-manifest.test.cjs', 'tests/UpdateManifestCheck.java', '.github/workflows/signed-update-check.yml']
   workflow_call:
 permissions:
   contents: read
@@ -26,6 +27,12 @@ jobs:
         with: {node-version: 24}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '21'}
+      - name: Check pinned owner public key
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e 'const c=require("node:crypto"),f=require("node:fs"),k=c.createPublicKey(f.readFileSync("reader/update-public-key.pem"));if(k.asymmetricKeyType!=="ed25519")throw Error("Wrong publisher key algorithm");const hash=c.createHash("sha256").update(k.export({format:"der",type:"spki"})).digest("hex");if(hash!=="aacf11230bbab6e2de5d350a472ce69885d57af89e5cc2addc9a36d0a47f3445")throw Error("Wrong publisher fingerprint");console.log("Owner public key fingerprint verified:",hash);'
+          test "$(openssl pkey -pubin -in reader/update-public-key.pem -outform DER | openssl dgst -sha256 | awk '{print $NF}')" = aacf11230bbab6e2de5d350a472ce69885d57af89e5cc2addc9a36d0a47f3445
       - name: Check Electron signature and download validation
         run: |
           node --check launcher/electron/main.cjs
