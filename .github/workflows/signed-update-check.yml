@@ -1,0 +1,49 @@
+name: Verify publisher-signed updates
+on:
+  push:
+    branches: [story-radio-security-review, main]
+    paths:
+      - 'launcher/shared/Updates.java'
+      - 'launcher/electron/update-manifest.cjs'
+      - 'launcher/electron/main.cjs'
+      - 'scripts/sign_update_manifest.py'
+      - 'tests/update-manifest.test.cjs'
+      - 'tests/UpdateManifestCheck.java'
+      - '.github/workflows/signed-update-check.yml'
+  pull_request:
+    paths: ['launcher/shared/Updates.java', 'launcher/electron/**', 'scripts/sign_update_manifest.py', 'tests/update-manifest.test.cjs', 'tests/UpdateManifestCheck.java', '.github/workflows/signed-update-check.yml']
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  signatures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - name: Check Electron signature and download validation
+        run: |
+          node --check launcher/electron/main.cjs
+          node --test tests/update-manifest.test.cjs
+      - name: Cross-check offline signer and Java verifier with disposable fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/installers" "$work/classes"
+          openssl genpkey -algorithm ED25519 -out "$work/fixture-private.pem"
+          openssl pkey -in "$work/fixture-private.pem" -pubout -out "$work/fixture-public.pem"
+          for name in Story-Radio-Windows-x64.exe Story-Radio-Linux-x64.deb Story-Radio-macOS-arm64.pkg Story-Radio-macOS-x64.pkg Story-Radio-macOS-arm64.dmg Story-Radio-macOS-x64.dmg; do
+            printf 'Test fixture for %s\n' "$name" > "$work/installers/$name"
+          done
+          python scripts/sign_update_manifest.py --version 1.12.0 --folder "$work/installers" --private-key "$work/fixture-private.pem" --public-key "$work/fixture-public.pem"
+          node -e 'const f=require("node:fs"),u=require("./launcher/electron/update-manifest.cjs"),p=process.argv[1],k=process.argv[2],n="Story-Radio-Linux-x64.deb";const a=u.verifyManifest(f.readFileSync(p+"/"+u.MANIFEST),f.readFileSync(p+"/"+u.SIGNATURE),f.readFileSync(k),"1.12.0",n);u.verifyFile(p+"/"+n,a).catch(e=>{console.error(e);process.exitCode=1;});' "$work/installers" "$work/fixture-public.pem"
+          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar --output "$work/json.jar"
+          printf 'package radio; public final class Version { public static final String VALUE = "1.11.0"; }\n' > "$work/Version.java"
+          javac --release 21 -cp "$work/json.jar" -d "$work/classes" launcher/shared/Updates.java "$work/Version.java" tests/UpdateManifestCheck.java
+          java -cp "$work/classes:$work/json.jar" radio.UpdateManifestCheck "$work/installers" "$work/fixture-public.pem"
