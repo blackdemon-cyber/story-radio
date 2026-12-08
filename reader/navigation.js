@@ -15,6 +15,30 @@ function installStoryNavigation(doc){
   const state=createStoryNavigation(),heading=get("sr-page-title"),routeStatus=get("sr-route-status"),back=get("sr-route-back");
   let ready=false,opening=false,applying=false;
   const buttons=()=>Array.from(doc.querySelectorAll("[data-sr-route]"));
+  const more=get("sr-more-toggle"),moreRoutes=get("sr-more-routes"),theme=get("sr-theme");
+  const media=doc.defaultView.matchMedia("(prefers-color-scheme: dark)");
+  function applyTheme(){
+    if(!theme)return;
+    const value=theme.value;
+    doc.body.dataset.srTheme=value==="system"?(media.matches?"dark":"light"):value;
+  }
+  if(theme){
+    try{const saved=doc.defaultView.localStorage.getItem("sr-appearance-theme");if(["system","light","dark"].includes(saved))theme.value=saved;}catch{}
+    applyTheme();
+    theme.addEventListener("change",()=>{applyTheme();try{doc.defaultView.localStorage.setItem("sr-appearance-theme",theme.value);get("sr-theme-status").textContent="Theme saved on this device.";}catch{get("sr-theme-status").textContent="Theme applied for this session only."; }});
+    media.addEventListener?.("change",applyTheme);
+  }
+  function setMore(open,returnFocus=false){
+    if(!more||!moreRoutes)return;
+    more.setAttribute("aria-expanded",String(open));
+    moreRoutes.toggleAttribute("data-open",open);
+    if(returnFocus)more.focus();
+  }
+  more?.addEventListener("click",()=>setMore(more.getAttribute("aria-expanded")!=="true"));
+  doc.addEventListener("keydown",e=>{if(e.key==="Escape"&&more?.getAttribute("aria-expanded")==="true"){e.preventDefault();setMore(false,true);}});
+  doc.addEventListener("pointerdown",e=>{if(more?.getAttribute("aria-expanded")==="true"&&!get("sr-nav").contains(e.target))setMore(false);});
+  moreRoutes?.addEventListener("focusout",e=>{if(e.relatedTarget&&!get("sr-nav").contains(e.relatedTarget))setMore(false);});
+
   const announce=s=>{routeStatus.textContent=s;};
   function focus(el){if(el&&!el.hidden){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest",behavior:"auto"});}}
   function refreshVoice(){
@@ -48,6 +72,8 @@ function installStoryNavigation(doc){
     for(const section of main.querySelectorAll("[data-sr-screen]"))section.toggleAttribute("data-sr-inactive",!srRouteVisible(section.dataset.srScreen,route));
     for(const button of buttons()){if(button.dataset.srRoute===route)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");}
     back.hidden=!state.canBack();
+    more?.classList.toggle("sr-more-active",!!moreRoutes?.querySelector('[aria-current="page"]'));
+    setMore(false);
     if(route==="settings")get("prefs").open=true;
     if(route==="help")get("guide").open=true;
     if(route==="voices"){get("voiceSettings").open=true;refreshVoice();}

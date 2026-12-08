@@ -28,3 +28,18 @@ Updated 8 December 2026 (Australia/Melbourne). Workstream: `story-radio-ui-found
 4. Record milestone evidence here; shared coordination rules, integration and review index changes go through PRs. Core coordinates release; owner retains approval. No release or merge requested.
 
 Protocol: inspect current branch heads, PRs, relevant docs and overlapping files before every development task; maintain this record after milestones with dates, commits, tests, failures, limitations and dependencies. No unverified completion claims.
+
+## Owner-approved design direction — 8 December 2026
+
+- Home: clean, minimal, premium dashboard; lavender surfaces and strong typography, continue listening and useful shortcuts.
+- Bookshelf: visual cover grid/list, search and sorting; avoid clutter.
+- Writing Studio: spacious editor and chapter tools, character/dialogue assignments, word counts and affordable writing tools. Optional AI assistant integrations (ChatGPT and other providers) are a requested future feature, not implemented; require Core/Security coordination for explicit consent, credentials, costs and privacy. No automatic story uploads.
+- Player: owner rejects earlier reference palette but likes aspects of the layout. Use Home's pearl/lavender/royal purple/midnight tokens; retain functional playback controls and preparation feedback. First pass restyles the existing dock, not a complete redesign.
+- Voice Library: dark voice artwork/panels with adjacent names and clear descriptions, preview and creator credits. No invented voice characteristics.
+- Settings: clean grouped categories, persistent light/dark/system appearance preference, accessibility and acknowledgements.
+- Mobile: compact bottom navigation and More menu, preserve mature design; keep high accessibility text usable. Review notification presentation with Core (native delivery belongs to Core).
+- Premium design across all screens: generous space, readable hierarchy, coherent components, purposeful motion with reduced-motion support, no decorative clutter.
+- Follow existing milestone order; review PR #19 without merging.
+
+### UI increment 1
+Implemented in this change: responsive bottom navigation with More disclosure and Escape handling, local theme choice, first-pass player palette, and browser regression assertions. New icons are simple original inline paths, no third-party dependency. No audio engine, auth, or release change. Browser CI and physical-device checks are outstanding. Theme preference is local, not included in bookshelf backup. Core integration must reconcile reader/index.html and tests/navigation.browser.cjs with PR #19. Full dashboard, bookshelf, editor, voice card and settings redesigns remain pending.

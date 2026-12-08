@@ -16,11 +16,18 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    const context=await browser.newContext({viewport}),page=await context.newPage();const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base+'/');await page.waitForFunction(()=>window.srLibraryReady===true);
-   const go=async route=>{await page.locator('[data-sr-route="'+route+'"]').click();await page.waitForFunction(r=>document.getElementById('sr-main').dataset.srCurrent===r,route);assert.equal(await page.locator('[data-sr-route="'+route+'"]').getAttribute('aria-current'),'page');};
+   const go=async route=>{const target=page.locator('[data-sr-route="'+route+'"]');if(!(await target.isVisible()))await page.locator('#sr-more-toggle').click();await target.click();await page.waitForFunction(r=>document.getElementById('sr-main').dataset.srCurrent===r,route);assert.equal(await page.locator('[data-sr-route="'+route+'"]').getAttribute('aria-current'),'page');};
    const visible=async selector=>assert.ok(await page.locator(selector).isVisible(),selector+' should be visible');
    const hidden=async selector=>assert.ok(!(await page.locator(selector).isVisible()),selector+' should be hidden');
    const waitSaved=async()=>{try{await page.waitForFunction(()=>document.getElementById('save').textContent==='Saved on this device',{},{timeout:10000});}catch(e){const state=await page.evaluate(()=>({status:document.getElementById('save').textContent,writes:writes.size,failures:failures.size,metadataWrites,failedMetadata:failedMetadata.size}));throw Error('Save state: '+JSON.stringify(state)+'; page errors: '+JSON.stringify(errors),{cause:e});}};
    await visible('.hero');
+   if(viewport.width<=640){
+    await visible('#sr-more-toggle');await hidden('[data-sr-route="settings"]');
+    const bounds=await page.locator('#sr-nav').boundingBox();assert.ok(bounds.height<110 && bounds.y>viewport.height-120,'compact bottom navigation');
+    const hero=await page.locator('.hero').boundingBox();assert.ok(hero.y<200,'home content starts near top');
+    await page.locator('#sr-more-toggle').click();await visible('[data-sr-route="settings"]');
+    await page.keyboard.press('Escape');await hidden('[data-sr-route="settings"]');
+   }else await hidden('#sr-more-toggle');
    if(viewport.width>=896){const boxes=await page.evaluate(()=>{const n=document.getElementById('sr-nav').getBoundingClientRect(),c=document.querySelector('.sr-content').getBoundingClientRect();return {navRight:n.right,contentLeft:c.left,gap:getComputedStyle(document.querySelector('.sr-content')).gap};});assert.ok(boxes.contentLeft-boxes.navRight>=20);assert.equal(boxes.gap,'24px');}
    else assert.equal(await page.locator('.sr-content').evaluate(el=>getComputedStyle(el).display),'contents');
    await go('library');await visible('#books');await hidden('.hero');
@@ -34,7 +41,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await page.locator('[data-sr-use-voice="bm_george"]').click();assert.equal(await page.locator('[data-sr-use-voice="bm_george"]').getAttribute('aria-pressed'),'true');
    await waitSaved();
    await go('listen');await visible('#listen');await hidden('#edit');
-   await go('settings');await visible('#prefs');await visible('#sr-credits');await page.locator('#sr-credits summary').click();assert.ok(await page.locator('#sr-credits a[href="https://github.com/hexgrad/kokoro"]').isVisible());assert.ok(await page.locator('#sr-credits a[href="https://github.com/mozilla/pdf.js"]').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'credits should fit viewport');await go('account');await visible('[data-sr-screen="account"]');
+   await go('settings');await visible('#prefs');await page.locator('#sr-theme').selectOption('dark');assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'dark');await page.locator('#contrast').check();assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--paper').trim()),'#fff');await page.locator('#contrast').uncheck();await visible('#sr-credits');await page.locator('#sr-credits summary').click();assert.ok(await page.locator('#sr-credits a[href="https://github.com/hexgrad/kokoro"]').isVisible());assert.ok(await page.locator('#sr-credits a[href="https://github.com/mozilla/pdf.js"]').isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'credits should fit viewport');await go('account');await visible('[data-sr-screen="account"]');
    await go('help');await visible('#guide');await page.locator('#sr-route-back').click();await visible('[data-sr-screen="account"]');
    await go('home');await page.locator('#sr-home-import').click();await visible('#sr-import-file');
    await page.locator('#sr-import-file').setInputFiles({name:'Test import.txt',mimeType:'text/plain',buffer:Buffer.from('Chapter 1\nImported text.\nChapter 2\nSecond section.')});
@@ -48,7 +55,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await page.evaluate(()=>{if(libraryBusy())throw Error('Import lock not released');});
    await go('library');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'layout should not overflow horizontally');
-   await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);await go('library');
+   await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'dark');await go('settings');await page.emulateMedia({colorScheme:'light'});await page.locator('#sr-theme').selectOption('system');assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'light');await go('library');
    await page.locator('#books').selectOption({label:'Café story'});
    await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');
    assert.deepEqual(errors,[]);await context.close();
