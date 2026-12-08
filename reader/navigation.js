@@ -68,6 +68,57 @@ function installStoryNavigation(doc){
     }
     if(!rows.length){const p=doc.createElement("p");p.textContent="Start writing or import a story to fill your shelf.";list.append(p);}
   }
+  let shelfMode="grid",shelfLimit=24,shelfRevision=0;
+  try{if(doc.defaultView.localStorage.getItem("sr-shelf-layout")==="list")shelfMode="list";}catch{}
+  function setShelfMode(mode){
+    shelfMode=mode;get("sr-shelf-cards").dataset.layout=mode;
+    get("sr-shelf-grid").setAttribute("aria-pressed",String(mode==="grid"));
+    get("sr-shelf-list").setAttribute("aria-pressed",String(mode==="list"));
+    try{doc.defaultView.localStorage.setItem("sr-shelf-layout",mode);}catch{}
+  }
+  function safeShelfCover(value){
+    if(typeof value!=="string"||value.length>12*1024*1024)return false;
+    const comma=value.indexOf(",");
+    return comma>0&&/^data:image\/(?:png|jpeg|webp);base64$/i.test(value.slice(0,comma))&&value.length-comma>1&&(value.length-comma-1)%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(value.slice(comma+1));
+  }
+  async function loadShelfArtwork(id,cover,revision){
+    try{
+      const row=await result(db.transaction("books").objectStore("books").get(id));
+      if(revision!==shelfRevision||!cover.isConnected||!row||row.id!==id||!safeShelfCover(row.image))return;
+      const img=doc.createElement("img");img.alt="";img.decoding="async";img.loading="lazy";
+      img.addEventListener("load",()=>{if(cover.isConnected&&revision===shelfRevision)cover.classList.add("has-artwork");},{once:true});
+      img.addEventListener("error",()=>img.remove(),{once:true});img.src=row.image;cover.append(img);
+    }catch{/* The title cover remains usable when metadata is unavailable. */}
+  }
+  function renderShelf(){
+    if(!ready||state.current()!=="library")return;
+    const revision=++shelfRevision,list=get("sr-shelf-cards"),sort=get("sr-shelf-sort").value;
+    const rows=srSearchBooks(books,get("sr-shelf-search").value);
+    if(sort==="az"||sort==="za")rows.sort((a,b)=>(sort==="az"?1:-1)*String(a.title||"Untitled book").localeCompare(String(b.title||"Untitled book"),undefined,{sensitivity:"base"}));
+    else rows.sort((a,b)=>Number(b.id===book?.id)-Number(a.id===book?.id));
+    get("sr-shelf-count").textContent=rows.length+" "+(rows.length===1?"story":"stories")+(rows.length>shelfLimit?" · showing "+shelfLimit:"");
+    get("sr-shelf-more").hidden=rows.length<=shelfLimit;
+    list.replaceChildren();setShelfMode(shelfMode);
+    for(const [i,b] of rows.slice(0,shelfLimit).entries()){
+      const card=doc.createElement("article"),cover=doc.createElement("div"),initial=doc.createElement("span"),title=doc.createElement("h3"),actions=doc.createElement("div");
+      card.className="sr-shelf-card";card.dataset.bookId=b.id;
+      cover.className="sr-shelf-cover";cover.dataset.tone=String(i%4);cover.setAttribute("aria-hidden","true");
+      initial.textContent=b.title||"Untitled book";cover.append(initial);
+      title.textContent=b.title||"Untitled book";actions.className="sr-shelf-actions";
+      for(const [route,label] of [["listen","Listen"],["write","Edit"]]){
+        const button=doc.createElement("button");button.type="button";button.textContent=label;button.disabled=opening;
+        button.setAttribute("aria-label",label+" "+title.textContent);button.addEventListener("click",()=>openStory(b.id,route));actions.append(button);
+      }
+      const content=doc.createElement("div");content.className="sr-shelf-card-body";content.append(title,actions);card.append(cover,content);list.append(card);
+      void loadShelfArtwork(b.id,cover,revision);
+    }
+    if(!rows.length){const p=doc.createElement("p");p.textContent="No matching stories. Try another title or start a new book.";list.append(p);}
+  }
+  for(const id of ["sr-shelf-search","sr-shelf-sort"])get(id).addEventListener(id==="sr-shelf-search"?"input":"change",()=>{shelfLimit=24;renderShelf();});
+  get("sr-shelf-grid").addEventListener("click",()=>setShelfMode("grid"));
+  get("sr-shelf-list").addEventListener("click",()=>setShelfMode("list"));
+  get("sr-shelf-more").addEventListener("click",()=>{shelfLimit+=24;renderShelf();});
+  setShelfMode(shelfMode);
   function renderDiscover(){
     if(!ready)return;
     const rows=srSearchBooks(books,get("sr-discover-query").value),list=get("sr-discover-results");
@@ -97,6 +148,7 @@ function installStoryNavigation(doc){
     if(route==="voices"){get("voiceSettings").open=true;refreshVoice();}
     if(route==="discover")renderDiscover();
     if(route==="home")renderHomeShelf();
+    if(route==="library")renderShelf();
     if(focusHeading)focus(heading);
   }
   function navigate(route,{backward=false,focusHeading=true,fromReader=false}={}){
@@ -111,13 +163,13 @@ function installStoryNavigation(doc){
   }
   async function openStory(id,route){
     if(!ready||opening)return;
-    const origin=state.current();opening=true;renderDiscover();refreshVoice();renderHomeShelf();announce("Opening saved story…");
+    const origin=state.current();opening=true;renderDiscover();refreshVoice();renderHomeShelf();renderShelf();announce("Opening saved story…");
     try{
       if(book?.id!==id)await selectBook(id);
       if(book?.id!==id)throw Error("Story not available.");
       if(state.current()===origin)navigate(route);
     }catch{announce("Could not open the story. Try selecting it again.");}
-    finally{opening=false;renderDiscover();refreshVoice();renderHomeShelf();}
+    finally{opening=false;renderDiscover();refreshVoice();renderHomeShelf();renderShelf();}
   }
   function startWriting(){if(!ready)return;get("newBook").click();focus(get("title"));}
   function openImport(){if(!navigate("library"))return;get("sr-import").open=true;focus(get("sr-import-file"));}
@@ -145,9 +197,9 @@ function installStoryNavigation(doc){
   get("sr-discover-query").addEventListener("input",renderDiscover);
   doc.querySelector(".mast a")?.addEventListener("click",e=>{e.preventDefault();navigate("help");});
   doc.addEventListener("sr-reader-view",e=>{if(!applying&&ready)navigate(e.detail,{fromReader:true,focusHeading:false});});
-  doc.addEventListener("sr-library-selection",()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();}});
+  doc.addEventListener("sr-library-selection",()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();if(state.current()==="library")renderShelf();}});
   get("voice").addEventListener("change",refreshVoice);
-  const observer=new doc.defaultView.MutationObserver(()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();}});
+  const observer=new doc.defaultView.MutationObserver(()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();if(state.current()==="library")renderShelf();}});
   observer.observe(get("books"),{childList:true,subtree:true,characterData:true});
   function initialise(){if(ready)return;ready=true;makeVoices();render(false);}
   doc.addEventListener("sr-library-ready",initialise,{once:true});

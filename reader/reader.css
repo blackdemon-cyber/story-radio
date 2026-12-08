@@ -192,3 +192,31 @@ body[data-sr-theme="dark"]:not(.contrast) :is(#resume,#play,#newBook,#sr-home-ne
 @media(min-width:70rem){.sr-home-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:24rem){.sr-home-grid{gap:.6rem}.sr-home-card{padding:.75rem}}
 body.extra-type .sr-home-grid{grid-template-columns:1fr}
+
+/* Bookshelf: a responsive, readable personal collection. */
+.sr-shelf-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:.8rem;align-items:end;margin:1rem 0}
+.sr-shelf-toolbar label{margin:0 0 .3rem;font-size:.86em}
+.sr-shelf-view{display:flex;gap:.25rem;padding:.25rem;background:var(--soft);border-radius:12px}
+.sr-shelf-view button{padding:.45em .65em}
+.sr-shelf-view [aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+body[data-sr-theme="dark"]:not(.contrast) .sr-shelf-view [aria-pressed=true]{color:#18131f}
+#sr-shelf-count{color:var(--muted);font-size:.9em;margin-bottom:.9rem}
+.sr-shelf-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:1rem;margin-bottom:1rem}
+.sr-shelf-card{min-width:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card)}
+.sr-shelf-cover{position:relative;aspect-ratio:3/4;display:grid;place-items:center;padding:.85rem;background:#46315f;color:#fff;overflow:hidden;text-align:center;box-shadow:inset 5px 0 #0003}
+.sr-shelf-cover[data-tone="1"]{background:#344f60}.sr-shelf-cover[data-tone="2"]{background:#654254}.sr-shelf-cover[data-tone="3"]{background:#43584c}
+.sr-shelf-cover span{font:600 clamp(.95rem,2vw,1.35rem)/1.3 Georgia,serif;overflow-wrap:anywhere;max-height:100%;overflow:hidden}
+.sr-shelf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;visibility:hidden}
+.sr-shelf-cover.has-artwork img{visibility:visible}
+.sr-shelf-card-body{min-width:0;padding:.8rem}
+.sr-shelf-card h3{font-size:1em;line-height:1.4;margin:0 0 .6rem;overflow-wrap:anywhere}
+.sr-shelf-actions{display:flex;gap:.35rem;flex-wrap:wrap}.sr-shelf-actions button{flex:1 1 3.6rem;padding:.4em .55em;font-size:.86em}
+.sr-shelf-cards[data-layout="list"]{grid-template-columns:1fr}
+.sr-shelf-cards[data-layout="list"] .sr-shelf-card{display:grid;grid-template-columns:clamp(4rem,12vw,6rem) minmax(0,1fr);align-items:center}
+.sr-shelf-cards[data-layout="list"] .sr-shelf-cover{height:100%;min-height:6rem;aspect-ratio:2/3}
+.sr-shelf-cards[data-layout="list"] .sr-shelf-cover span{font-size:.8rem}
+.sr-shelf-cards[data-layout="list"] .sr-shelf-actions button{flex:0 1 auto;min-width:5rem}
+@media(max-width:40rem){.sr-shelf-toolbar{grid-template-columns:1fr 1fr}.sr-shelf-toolbar>div:first-child{grid-column:1/-1}.sr-shelf-view{justify-self:end}.sr-shelf-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}}
+body.extra-type .sr-shelf-toolbar,body.extra-type .sr-shelf-cards{grid-template-columns:1fr}
+body.extra-type .sr-shelf-toolbar>div:first-child{grid-column:auto}
+body.contrast .sr-shelf-cover{background:#fff;color:#000;border-bottom:1px solid #000}

@@ -35,7 +35,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await waitSaved();
    const saved=await page.evaluate(async()=>({title:(await result(db.transaction('books').objectStore('books').get(book.id))).title,text:chapterContent(await result(db.transaction('texts').objectStore('texts').get(chapter.id))).text}));
    assert.deepEqual(saved,{title:'Café story',text:'First chapter text.'});
-   await go('discover');await page.locator('#sr-discover-query').fill('cafe');assert.equal(await page.locator('#sr-discover-results article').count(),1);
+   await go('library');await page.locator('#sr-shelf-search').fill('cafe');assert.equal(await page.locator('.sr-shelf-card').count(),1);await page.locator('#sr-shelf-list').click();assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'list');await page.locator('#sr-shelf-search').fill('no such title');assert.equal(await page.locator('.sr-shelf-card').count(),0);await page.locator('#sr-shelf-search').fill('');await page.locator('#sr-shelf-sort').selectOption('az');assert.equal(await page.locator('.sr-shelf-card h3').first().textContent(),'Café story');await page.getByRole('button',{name:'Edit Café story',exact:true}).click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');await go('discover');await page.locator('#sr-discover-query').fill('cafe');assert.equal(await page.locator('#sr-discover-results article').count(),1);
    await page.locator('#sr-discover-results article button').filter({hasText:'Edit'}).click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');
    await go('voices');await visible('#sr-voice-cards');assert.equal(await page.locator('[data-sr-voice-preview]').count(),6);assert.equal(await page.locator('[data-sr-use-voice="af_heart"]').isDisabled(),true);
    await page.locator('[data-sr-use-voice="bm_george"]').click();assert.equal(await page.locator('[data-sr-use-voice="bm_george"]').getAttribute('aria-pressed'),'true');
@@ -56,7 +56,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await go('library');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'layout should not overflow horizontally');
    await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'dark');await go('settings');await page.emulateMedia({colorScheme:'light'});await page.locator('#sr-theme').selectOption('system');assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'light');await go('library');
-   await page.locator('#books').selectOption({label:'Café story'});
+   assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'list');await page.locator('#sr-shelf-grid').click();assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'grid');await page.locator('#books').selectOption({label:'Café story'});
    await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');
    assert.deepEqual(errors,[]);await context.close();
   }
