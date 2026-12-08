@@ -7,3 +7,7 @@ Security: B-12 and B-25 fixed/tested on security branch; B-15 reader regression 
 Core: B-01 in PR #15; B-05/B-06/B-08/B-09/B-21/B-22/B-24 in PR #16 per PR descriptions. Neither PR has been integrated here. Remaining core findings and potential platform bugs require independent verification by core. UI: B-16, B-19, O-02 and coordinated accessibility/legal notices. Refer to detailed register for additional handoffs.
 
 Do not close a finding solely because a patch exists. Record the tested commit, platform, evidence, limitations and integration status. Maintain this index through PRs; workstream owners maintain their own detailed logs.
+
+## Core verification · 8 December 2026
+
+[Core test evidence by commit](CORE.md) covers B-01, B-05, B-06, B-08, B-09, B-21, B-22 and B-24. Keep these findings open for integration. B-05 still needs UI coordination and B-01 needs hardware benchmarking. B-23 remains open independently of B-24.
