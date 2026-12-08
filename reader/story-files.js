@@ -17,7 +17,7 @@ function splitStoryChapters(raw,markdown=false){
   const chapters=[];let title="Chapter 1",lines=[];
   const push=()=>{const body=lines.join("\n").trim();if(body||title!=="Chapter 1")chapters.push({title,text:body});lines=[];};
   for(const line of text.split("\n")){
-    const match=markdown?line.match(/^\s{0,3}#{1,2}\s+(.{1,160}?)\s*#*\s*$/u):line.match(/^\s*((?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\b[^\n]{0,110})?)\s*$/iu);
+    const match=markdown?line.match(/^\s{0,3}#{1,2}\s+(.{1,160}?)\s*#*\s*$/u):line.match(/^\s*((?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:[ \t]*[:.\-–—][^\n]{0,110})?)\s*$/iu);
     if(match&&chapters.length<999){push();title=match[1].trim();}else lines.push(line);
   }
   push();if(!chapters.length)chapters.push({title:"Chapter 1",text});
@@ -43,10 +43,11 @@ function xmlDocument(text){
 function htmlStoryText(markup){
   // A template is inert: scripts, external images and links are never mounted.
   const template=document.createElement("template");template.innerHTML=markup;
-  template.content.querySelectorAll("script,style,template,noscript,iframe,object,embed,head,svg,math").forEach(n=>n.remove());
-  const out=[];const block=new Set(["P","DIV","SECTION","ARTICLE","LI","BLOCKQUOTE","TR","H1","H2","H3","H4","H5","H6","BR"]);
+  template.content.querySelectorAll("script,style,template,noscript,iframe,object,embed,head,title,svg,math").forEach(n=>n.remove());
+  const out=[];const block=new Set(["P","DIV","SECTION","ARTICLE","LI","BLOCKQUOTE","TR","H1","H2","H3","H4","H5","H6"]);
   function visit(node){
     if(node.nodeType===3){out.push(node.nodeValue);return;}
+    if(node.nodeName==="BR"){out.push("\n");return;}
     if(block.has(node.nodeName))out.push("\n");
     for(const child of node.childNodes)visit(child);
     if(block.has(node.nodeName))out.push("\n");
@@ -111,7 +112,13 @@ async function importDocx(bytes){
   const paragraphs=[];
   const ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   for(const p of doc.getElementsByTagNameNS(ns,"p")){
-    const line=Array.from(p.getElementsByTagNameNS(ns,"t"),n=>n.textContent).join("");
+    const parts=[];
+    for(const node of p.getElementsByTagNameNS(ns,"*")){
+      if(node.localName==="t")parts.push(node.textContent);
+      else if(node.localName==="br"||node.localName==="cr")parts.push("\n");
+      else if(node.localName==="tab")parts.push("\t");
+    }
+    const line=parts.join("");
     const style=p.getElementsByTagNameNS(ns,"pStyle")[0]?.getAttributeNS(ns,"val")||"";
     paragraphs.push(/^Heading[12]$/i.test(style)&&line.trim()?"## "+line:line);
   }

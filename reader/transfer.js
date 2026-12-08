@@ -90,7 +90,7 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
       for(const b of data.library){
         if(typeof b.id!=='string'||typeof b.title!=='string'||!Array.isArray(b.chapters)||!b.chapters.length||ids.has(b.id))throw Error();
         ids.add(b.id);
-        if(b.image && !/^data:image\/(jpeg|png|webp);base64,/i.test(b.image))throw Error();
+        if(b.image!==undefined&&b.image!==null&&b.image!==''&&!validStoryCover(b.image))throw Error();
         if(b.cast && (!Array.isArray(b.cast)||b.cast.some(p=>typeof p.name!=='string'||(!Object.hasOwn(names,p.voice)&&!(typeof p.voice==='string'&&p.voice.startsWith('android:'))))))throw Error();
         for(const c of b.chapters){
           if(typeof c.id!=='string'||typeof c.title!=='string'||ids.has(c.id))throw Error();

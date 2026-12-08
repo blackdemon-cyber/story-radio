@@ -11,7 +11,7 @@ function createGoogleFlow({client,projectUrl,redirectTo,openExternal,now=Date.no
       const {data,error}=await client.auth.signInWithOAuth({provider:"google",options:{redirectTo:target.href,skipBrowserRedirect:true,scopes:"openid email profile"}});
       if(error||!data?.url)throw Error("Could not start Google sign-in.");
       const url=new URL(data.url);
-      if(url.origin!==project.origin||url.pathname!=="/auth/v1/authorize"||url.username||url.password||url.searchParams.get("provider")!=="google"||url.searchParams.get("redirect_to")!==target.href||url.searchParams.get("code_challenge_method")?.toLowerCase()!=="s256"||!url.searchParams.get("code_challenge"))throw Error("Invalid Google authorization request.");
+      if(url.origin!==project.origin||url.pathname!=="/auth/v1/authorize"||url.username||url.password||url.hash||url.href.length>4096||new Set(url.searchParams.keys()).size!==[...url.searchParams.keys()].length||url.searchParams.get("provider")!=="google"||url.searchParams.get("redirect_to")!==target.href||url.searchParams.get("code_challenge_method")?.toLowerCase()!=="s256"||!/^[A-Za-z0-9_-]{43}$/.test(url.searchParams.get("code_challenge")||""))throw Error("Invalid Google authorization request.");
       pending=now()+10*60*1000;
       await openExternal(url.href);
     }catch(e){pending=null;throw e;}finally{busy=false;}

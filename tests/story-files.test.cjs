@@ -25,3 +25,9 @@ test('archive traversal and CRC',()=>{
   assert.equal(srCrc32(new Uint8Array([49,50,51,52,53,54,55,56,57])),0xcbf43926);
   assert.throws(()=>readZipDirectory(new Uint8Array([0,1])));
 });
+test('narrate sentences beginning with Part and Book while retaining numbered headings',()=>{
+  const body='Part one of the plan was simple.\nBook I borrowed from Sam sat unread.';
+  assert.deepEqual(splitStoryChapters(body+'\nChapter IV — Arrival\nHello'),[
+    {title:'Chapter 1',text:body},{title:'Chapter IV — Arrival',text:'Hello'}
+  ]);
+});

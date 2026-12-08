@@ -7,7 +7,7 @@ const {pipeline}=require('node:stream/promises');
 const origin='http://127.0.0.1:37941';
 const repo='blackdemon-cyber/story-radio';
 const verify=process.argv.includes('--verify-reader');
-let server,win,checking=false,authDeadline=0;
+let server,win,checking=false,authDeadline=0,verified=false;
 const authProject='https://uguxkbjscjnsfuyzlbwh.supabase.co';
 const authReturn=origin+'/auth-return';
 async function openInstaller(file){
@@ -67,15 +67,17 @@ async function checkUpdate(){
 }
 async function launch(){
   const root=path.join(process.resourcesPath,'reader');
+  const securityPolicy=fs.readFileSync(path.join(root,'security-policy.txt'),'utf8').trim();
+  if(!securityPolicy)throw Error('Missing reader security policy');
   const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.txt':'text/plain; charset=utf-8'};
   server=http.createServer((req,res)=>{
     const pathOnly=req.url.split('?')[0];
     if(pathOnly==='/auth-return'){
       res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
       res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
-      if(req.method!=='GET'||req.headers.host!=='127.0.0.1:37941'||!authDeadline||Date.now()>=authDeadline||!win||win.isDestroyed()||req.url.length>4096){res.writeHead(400).end('No active Story Radio sign-in.');return;}
+      if(req.method!=='GET'||req.headers.host!=='127.0.0.1:37941'||!authDeadline||Date.now()>=authDeadline||!win||win.isDestroyed()||req.url.length>4096||(req.headers['sec-fetch-dest']&&req.headers['sec-fetch-dest']!=='document')){res.writeHead(400).end('No active Story Radio sign-in.');return;}
       const callback=new URL(req.url,origin);
-      if(callback.origin!==origin||callback.pathname!=='/auth-return'||callback.searchParams.has('access_token')||callback.searchParams.has('refresh_token')||callback.searchParams.getAll('code').length>1||(!callback.searchParams.get('code')&&!callback.searchParams.has('error')&&!callback.searchParams.has('error_code'))){res.writeHead(400).end('Invalid authentication response.');return;}
+      if(callback.origin!==origin||callback.pathname!=='/auth-return'||callback.searchParams.has('access_token')||callback.searchParams.has('refresh_token')||callback.hash||new Set(callback.searchParams.keys()).size!==[...callback.searchParams.keys()].length||(callback.searchParams.get('code')||'').length>2048||(!callback.searchParams.get('code')&&!callback.searchParams.has('error')&&!callback.searchParams.has('error_code'))){res.writeHead(400).end('Invalid authentication response.');return;}
       authDeadline=0;
       const payload=JSON.stringify(callback.href);
       if(new URL(win.webContents.getURL()).origin!==origin){res.writeHead(400).end('Story Radio is not ready.');return;}
@@ -84,6 +86,9 @@ async function launch(){
     }
     const file=pathOnly==='/'?'/index.html':pathOnly;
     if(req.headers.host!=='127.0.0.1:37941'||req.method!=='GET'||!/^\/[a-zA-Z0-9_.\/-]+$/.test(file)||file.includes('..')){res.writeHead(404).end();return;}
+    res.setHeader('Content-Security-Policy',securityPolicy);
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cross-Origin-Opener-Policy','same-origin');
     res.setHeader('Cross-Origin-Embedder-Policy','require-corp');
     const stream=fs.createReadStream(path.join(root,file));
@@ -95,14 +100,18 @@ async function launch(){
   win=new BrowserWindow({width:1280,height:880,title:'Story Radio',webPreferences:{backgroundThrottling:false,sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'auth-preload.cjs')}});
   const report='https://github.com/'+repo+'/issues';
   const creditUrls=new Set(["https://github.com/hexgrad/kokoro","https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX","https://www.npmjs.com/package/kokoro-js","https://github.com/huggingface/transformers.js","https://github.com/microsoft/onnxruntime","https://github.com/espeak-ng/espeak-ng","https://github.com/xenova/phonemizer.js","https://github.com/k2-fsa/sherpa-onnx","https://github.com/coqui-ai/TTS","https://github.com/idiap/coqui-ai-TTS","https://github.com/eclipse-platform/eclipse.platform.swt","https://github.com/stleary/JSON-java","https://adoptium.net/","https://developer.android.com/jetpack/androidx","https://github.com/electron/electron","https://www.chromium.org/","https://github.com/mozilla/pdf.js","https://github.com/Hopding/pdf-lib","https://github.com/supabase/supabase-js"]);
-  function link(url){if(url===report||url.startsWith(report+'/')||creditUrls.has(url)){void shell.openExternal(url);return;}
-    try{const u=new URL(url);if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!u.searchParams.get('code_challenge'))return;
-    authDeadline=Date.now()+600000;void shell.openExternal(u.href).catch(()=>{authDeadline=0;});}catch{}
-  }
-  ipcMain.handle('sr-auth-open',async(event,url)=>{
+  function link(url){if(url===report||url.startsWith(report+'/')||creditUrls.has(url))void shell.openExternal(url);}
+  function requireReader(event){
     if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||new URL(event.senderFrame.url).origin!==origin)throw Error('Invalid sender');
+  }
+  win.webContents.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
+  win.webContents.session.setPermissionCheckHandler(()=>false);
+  ipcMain.handle('sr-auth-cancel',event=>{requireReader(event);authDeadline=0;});
+  ipcMain.handle('sr-auth-open',async(event,url)=>{
+    requireReader(event);
+    if(typeof url!=='string'||url.length>4096)throw Error('Invalid authentication destination');
     const u=new URL(url);
-    if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!u.searchParams.get('code_challenge'))throw Error('Invalid authentication destination');
+    if(u.origin!==authProject||u.pathname!=='/auth/v1/authorize'||u.username||u.password||u.hash||new Set(u.searchParams.keys()).size!==[...u.searchParams.keys()].length||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==authReturn||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!/^[A-Za-z0-9_-]{43}$/.test(u.searchParams.get('code_challenge')||''))throw Error('Invalid authentication destination');
     authDeadline=Date.now()+600000;
     try{await shell.openExternal(u.href);}catch(e){authDeadline=0;throw e;}
   });
@@ -114,14 +123,22 @@ async function launch(){
     const timeout=setTimeout(()=>app.exit(1),180000);
     await win.webContents.executeJavaScript(`(async()=>{
       while(document.getElementById('play').disabled)await new Promise(r=>setTimeout(r,100));
+      if(!window.StoryRadioDesktopAuth||document.getElementById('sr-account-google')?.disabled!==false)throw Error('Google sign-in bridge unavailable');
+      let rejected=false;try{await window.StoryRadioDesktopAuth.open('https://example.invalid/');}catch{rejected=true;}
+      if(!rejected)throw Error('Unsafe authentication bridge');
+      await window.StoryRadioDesktopAuth.cancel();
+      const pdf=await buildStoryExport({title:'Security fixture',chapters:[{title:'Test',text:'Offline PDF verification.'}]},'pdf');
+      const imported=await importPdf(pdf.bytes);
+      if(!imported.chapters.some(c=>c.text.includes('Offline PDF verification.')))throw Error('PDF round trip failed under security policy');
       const worker=new Worker('voice-worker.js',{type:'module'});
       return new Promise((ok,no)=>{worker.onmessage=e=>{worker.terminate();if(e.data.samples?.length>100)ok(true);else no(Error(e.data.error));};
       worker.onerror=e=>no(Error(e.message));worker.postMessage({voice:'af_heart',text:'Welcome home.'});});
     })()`);
-    clearTimeout(timeout);console.log('Verified offline speech in packaged app.');app.quit();
+    clearTimeout(timeout);verified=true;console.log('Verified offline speech in packaged app.');app.quit();
   }
 }
-app.on('window-all-closed',()=>app.quit());
+app.on('window-all-closed',()=>{if(verify&&!verified)app.exit(1);else app.quit();});
+app.on('before-quit',e=>{if(verify&&!verified){e.preventDefault();app.exit(1);}});
 app.on('will-quit',()=>server?.close());
-if(!app.requestSingleInstanceLock())app.quit();
+if(!app.requestSingleInstanceLock()){if(verify)app.exit(1);else app.quit();}
 else{app.on('second-instance',()=>win?.focus());app.whenReady().then(launch).catch(e=>{console.error(e);if(!verify)dialog.showErrorBox('Story Radio',e.message);app.exit(1);});}

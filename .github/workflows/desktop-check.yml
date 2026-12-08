@@ -1,7 +1,7 @@
 name: Verify desktop app packages
 on:
   push:
-    branches: [desktop-app, fix/issue-2-volume, reader-layout-and-preparation]
+    branches: [desktop-app, fix/issue-2-volume, reader-layout-and-preparation, story-radio-security-review, 'core/integration-*']
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.ref_name == 'fix/issue-2-volume' && '["windows-2022"]' || '["windows-2022","ubuntu-22.04","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(github.ref_name == 'fix/issue-2-volume' && '["windows-2022"]' || (github.ref_name == 'story-radio-security-review' || startsWith(github.ref_name, 'core/integration-')) && '["ubuntu-22.04","macos-15","macos-15-intel"]' || '["windows-2022","ubuntu-22.04","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +30,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: 'desktop-${{ matrix.os }}', path: 'out/*', compression-level: 0}
   android:
+    if: github.ref_name != 'story-radio-security-review'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
