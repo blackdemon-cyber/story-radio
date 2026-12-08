@@ -90,6 +90,8 @@ public final class Launcher {
                     }
                     x.getResponseHeaders().set("X-Content-Type-Options","nosniff");
                     x.getResponseHeaders().set("Referrer-Policy","no-referrer");
+                    x.getResponseHeaders().set("Cross-Origin-Opener-Policy","same-origin");
+                    x.getResponseHeaders().set("Cross-Origin-Embedder-Policy","require-corp");
                     x.getResponseHeaders().set("Content-Type",type);
                     x.sendResponseHeaders(200,0);in.transferTo(x.getResponseBody());
                 }
