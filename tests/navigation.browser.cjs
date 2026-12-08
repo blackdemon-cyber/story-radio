@@ -33,6 +33,11 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await go('library');await visible('#books');await hidden('.hero');
    await page.locator('#newBook').click();await visible('#edit');await page.locator('#title').fill('Café story');await page.locator('#text').fill('First chapter text.');
    await waitSaved();
+   await visible('.sr-studio-page');assert.equal(await page.locator('#sr-studio-chapters button').count(),1);
+   await page.locator('#sr-studio-goal').fill('10');await page.locator('#sr-studio-goal').press('Tab');assert.equal(await page.locator('#sr-studio-progress').getAttribute('max'),'10');assert.equal(await page.locator('#sr-studio-progress').getAttribute('value'),'3');
+   await page.locator('#sr-studio-font').selectOption('mono');assert.equal(await page.locator('#text').getAttribute('data-editor-font'),'mono');
+   await page.locator('#sr-studio-focus').click();await hidden('.sr-studio-left');await hidden('.sr-studio-right');await page.keyboard.press('Escape');await visible('.sr-studio-left');await visible('.sr-studio-right');
+   assert.equal(await page.locator('#text').inputValue(),'First chapter text.');
    const saved=await page.evaluate(async()=>({title:(await result(db.transaction('books').objectStore('books').get(book.id))).title,text:chapterContent(await result(db.transaction('texts').objectStore('texts').get(chapter.id))).text}));
    assert.deepEqual(saved,{title:'Café story',text:'First chapter text.'});
    await go('library');await page.locator('#sr-shelf-search').fill('cafe');assert.equal(await page.locator('.sr-shelf-card').count(),1);await page.locator('#sr-shelf-list').click();assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'list');await page.locator('#sr-shelf-search').fill('no such title');assert.equal(await page.locator('.sr-shelf-card').count(),0);await page.locator('#sr-shelf-search').fill('');await page.locator('#sr-shelf-sort').selectOption('az');assert.equal(await page.locator('.sr-shelf-card h3').first().textContent(),'Café story');await page.getByRole('button',{name:'Edit Café story',exact:true}).click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');await go('discover');await page.locator('#sr-discover-query').fill('cafe');assert.equal(await page.locator('#sr-discover-results article').count(),1);
@@ -51,13 +56,13 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await page.locator('#sr-import-confirm').click();assert.match(await page.locator('#sr-import-status').textContent(),/Another library operation/);
    await page.evaluate(()=>window.releaseTestLibrary());
    await page.locator('#sr-import-confirm').click();await page.locator('#edit').waitFor({state:'visible'});
-   assert.equal(await page.locator('#text').inputValue(),'Imported text.');assert.equal(await page.locator('#editChapters option').count(),2);
+   assert.equal(await page.locator('#text').inputValue(),'Imported text.');assert.equal(await page.locator('#editChapters option').count(),2);assert.equal(await page.locator('#sr-studio-chapters button').count(),2);await page.locator('#sr-studio-chapters button').nth(1).click();await page.waitForFunction(()=>document.getElementById('text').value==='Second section.');await page.locator('#sr-studio-chapters button').first().click();await page.waitForFunction(()=>document.getElementById('text').value==='Imported text.');
    await page.evaluate(()=>{if(libraryBusy())throw Error('Import lock not released');});
    await go('library');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'layout should not overflow horizontally');
    await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'dark');await go('settings');await page.emulateMedia({colorScheme:'light'});await page.locator('#sr-theme').selectOption('system');assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'light');await go('library');
    assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'list');await page.locator('#sr-shelf-grid').click();assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'grid');await page.locator('#books').selectOption({label:'Café story'});
-   await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');
+   await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');assert.equal(await page.locator('#text').getAttribute('data-editor-font'),'mono');assert.equal(await page.locator('#sr-studio-goal').inputValue(),'10');
    assert.deepEqual(errors,[]);await context.close();
   }
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
