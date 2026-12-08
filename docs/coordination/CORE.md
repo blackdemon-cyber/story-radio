@@ -27,3 +27,24 @@ Preserve B-15 validation in player.js and the Windows security policy. Coordinat
 - [Packaged Windows](https://github.com/blackdemon-cyber/story-radio/actions/runs/48032378162) passed the callback, native bridge and offline playback checks on 24f58ef. [Packaging](https://github.com/blackdemon-cyber/story-radio/actions/runs/48032368869) passed Linux, Intel macOS and Android debug builds. Apple Silicon passed on [9579ffb](https://github.com/blackdemon-cyber/story-radio/actions/runs/48031786756). The 24f58ef Apple Silicon run is queued.
 - [Android background preparation and upgrade](https://github.com/blackdemon-cyber/story-radio/actions/runs/48031786817) passed on 9579ffb. The Windows follow-up did not trigger a fresh emulator run.
 - Security review requested for the Windows handoff and Electron navigation. UI review requested for footer navigation and voice assignment behaviour. Repeat cold starts on physical Windows hardware, test on a real Android device and benchmark narration before making performance claims. Live Google sign-in remains untested. No new dependencies, signing changes or publication. Owner approval pending.
+
+## 8 December 2026 · [Recovery PR #21](https://github.com/blackdemon-cyber/story-radio/pull/21)
+
+Stacked on #19 (24f58ef). [Apple Silicon packaging](https://github.com/blackdemon-cyber/story-radio/actions/runs/48032368869) also passed for #19. UI 39510b3 and Security 6db06e0 have advanced independently and need a separate integration pass.
+
+- B-03. ff61534 adds an explicit restore-all-as-copies choice in reader/transfer.js when IDs overlap. The normal action skips duplicates. Fresh IDs isolate books, text, cast, ranges and chapter checkpoints. A text collision aborts the transaction. Copies consume additional storage. Offline audio needs regeneration.
+- 6dbce1f extends tests/core-reader.cjs and .github/workflows/reader-check.yml. [Browser playback and restore](https://github.com/blackdemon-cyber/story-radio/actions/runs/48047210168) and [UI checks](https://github.com/blackdemon-cyber/story-radio/actions/runs/48047220222) passed. Verified cancellation, skipped duplicates by default, multiple chapters, selection, original and copy after reload, and transaction rollback when a newer text key appears after preview. Local Chromium could not launch because the executable was missing. Node syntax checks and five document tests passed locally.
+- UI to review the recovery control and wording. Security to review the import boundary. B-23 remains open for concurrent edits outside restore. No physical-device test, new dependencies, automatic uploads, destructive replacement or release. Next test simultaneous autosaves and quota failures before adding trash or history.
+- [Windows packaged reader and authentication](https://github.com/blackdemon-cyber/story-radio/actions/runs/48047220200) passed on 6dbce1f. The native smoke test does not exercise the physical file picker.
+
+## Approved roadmap · 8 December 2026
+
+These stages are a proposed delivery sequence. Existing features need regression checks before extending them.
+
+1. Protect manuscripts. Start with copy recovery (#21), then cross-window revision checks (B-23), bounded draft history, trash and undo. Test interrupted saves, quota errors and recovery with voice ranges before enabling permanent deletion. Keep security cover checks and address Android file access and round-trip imports.
+2. Protect offline playback. Benchmark cold start and first audio, then add bounded resumable caching, progressive synthesis and cancellation. Verify seek, speed, chapter switching, sleep, read-along, narrator and offline state, lock screen, background and resume on real devices. Investigate CPU, GPU and Android Auto separately.
+3. Expose local library data to UI. Separate opens, edits and listening checkpoints. Verify covers, continue listening, progress, recent manuscripts, create/import shortcuts, grid/list, search, sorting, favourites and collections.
+4. Extend the studio. Preserve range offsets through reordering, find/replace and compatible rich-text import/export. Add counts, spelling, grammar, goals, focus, autosave history, character profiles, relationships, worldbuilding, outlines, plot notes, personal notes, dialogue casting and pronunciation.
+5. Voice library and opt-in assistance. Verify previews, engine/language metadata, roles and attribution. Review licences and consent before new models, XTTS-v2 or cloning. Coordinate local and hosted provider adapters with Security for ChatGPT, Claude, Gemini and compatible providers. Explicit user-selected content only, no automatic transmissions or required subscription.
+
+Each stage needs independent tests, UI and Security review for shared surfaces, third-party notices and owner approval before publication. No physical-device results are implied by CI.
