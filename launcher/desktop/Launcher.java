@@ -166,6 +166,8 @@ public final class Launcher {
                         if (!window.radioVerification) {
                           window.radioVerification='testing playback';
                           (async()=>{
+                            if(!window.crossOriginIsolated || typeof SharedArrayBuffer!=='function')
+                              throw Error('Windows reader lacks isolation for threaded narration');
                             if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function'||document.getElementById('sr-account-google')?.disabled!==false||window.srWindowsAuthOpen('https://example.invalid/')!==false||window.srWindowsAuthCancel()!==true)
                                throw Error('Desktop authentication bridge missing or unsafe');
                              const sleep=ms=>new Promise(r=>setTimeout(r,ms));
