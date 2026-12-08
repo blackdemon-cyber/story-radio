@@ -1,11 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path');
 const {chromium}=require(process.env.SR_PLAYWRIGHT||'playwright');
 const root=path.resolve(__dirname,'../reader');
+const policy=require('node:fs').readFileSync(path.join(root,'security-policy.txt'),'utf8').trim();
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.mjs':'text/javascript'};
 async function serve(req,res){
  try{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
  if(!file.startsWith(root+path.sep))throw Error('path');
- const bytes=await fs.readFile(file);res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(bytes);
+ const bytes=await fs.readFile(file);res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream','content-security-policy':policy,'x-content-type-options':'nosniff','referrer-policy':'no-referrer'});res.end(bytes);
  }catch{res.writeHead(404);res.end('Not found');}
 }
 test('real reader navigation, local library and persistence on desktop, tablet and mobile',async()=>{
@@ -50,5 +51,27 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');
    assert.deepEqual(errors,[]);await context.close();
   }
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('reader security policy blocks injected scripts and unapproved connections',async()=>{
+ const server=http.createServer(serve);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  const response=await page.goto('http://127.0.0.1:'+server.address().port+'/');
+  assert.equal(response.headers()['content-security-policy'],policy);
+  await page.waitForFunction(()=>window.srLibraryReady===true);
+  const blocked=await page.evaluate(async()=>{
+    const violations=[];
+    document.addEventListener('securitypolicyviolation',e=>violations.push(e.effectiveDirective));
+    const script=document.createElement('script');script.textContent='window.injected=true';document.body.append(script);
+    try{await fetch('https://example.invalid/unapproved');}catch{}
+    await new Promise(r=>setTimeout(r,100));
+    return {injected:window.injected===true,violations};
+  });
+  assert.equal(blocked.injected,false);assert.ok(blocked.violations.includes('script-src-elem'));assert.ok(blocked.violations.includes('connect-src'));
+  await page.route('https://uguxkbjscjnsfuyzlbwh.supabase.co/**',route=>route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},body:'ok'}));
+  assert.equal(await page.evaluate(async()=>await (await fetch('https://uguxkbjscjnsfuyzlbwh.supabase.co/auth/v1/health')).text()),'ok');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

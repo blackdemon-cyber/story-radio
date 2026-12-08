@@ -67,6 +67,8 @@ async function checkUpdate(){
 }
 async function launch(){
   const root=path.join(process.resourcesPath,'reader');
+  const securityPolicy=fs.readFileSync(path.join(root,'security-policy.txt'),'utf8').trim();
+  if(!securityPolicy)throw Error('Missing reader security policy');
   const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm','.txt':'text/plain; charset=utf-8'};
   server=http.createServer((req,res)=>{
     const pathOnly=req.url.split('?')[0];
@@ -84,6 +86,9 @@ async function launch(){
     }
     const file=pathOnly==='/'?'/index.html':pathOnly;
     if(req.headers.host!=='127.0.0.1:37941'||req.method!=='GET'||!/^\/[a-zA-Z0-9_.\/-]+$/.test(file)||file.includes('..')){res.writeHead(404).end();return;}
+    res.setHeader('Content-Security-Policy',securityPolicy);
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cross-Origin-Opener-Policy','same-origin');
     res.setHeader('Cross-Origin-Embedder-Policy','require-corp');
     const stream=fs.createReadStream(path.join(root,file));
@@ -121,6 +126,9 @@ async function launch(){
       let rejected=false;try{await window.StoryRadioDesktopAuth.open('https://example.invalid/');}catch{rejected=true;}
       if(!rejected)throw Error('Unsafe authentication bridge');
       await window.StoryRadioDesktopAuth.cancel();
+      const pdf=await buildStoryExport({title:'Security fixture',chapters:[{title:'Test',text:'Offline PDF verification.'}]},'pdf');
+      const imported=await importPdf(pdf.bytes);
+      if(!imported.chapters.some(c=>c.text.includes('Offline PDF verification.')))throw Error('PDF round trip failed under security policy');
       const worker=new Worker('voice-worker.js',{type:'module'});
       return new Promise((ok,no)=>{worker.onmessage=e=>{worker.terminate();if(e.data.samples?.length>100)ok(true);else no(Error(e.data.error));};
       worker.onerror=e=>no(Error(e.message));worker.postMessage({voice:'af_heart',text:'Welcome home.'});});

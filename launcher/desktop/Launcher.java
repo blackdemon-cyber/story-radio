@@ -82,6 +82,14 @@ public final class Launcher {
                 try(InputStream in=Launcher.class.getResourceAsStream("/web"+path)){
                     if(in==null){x.sendResponseHeaders(404,-1);return;}
                     String type=path.endsWith(".html")?"text/html; charset=utf-8":path.matches(".*\\.m?js")?"text/javascript":path.endsWith(".wasm")?"application/wasm":path.endsWith(".json")?"application/json":path.endsWith(".css")?"text/css":path.endsWith(".txt")?"text/plain; charset=utf-8":"application/octet-stream";
+                    try(InputStream policy=Launcher.class.getResourceAsStream("/web/security-policy.txt")){
+                        if(policy==null){x.sendResponseHeaders(500,-1);return;}
+                        String csp=new String(policy.readAllBytes(),StandardCharsets.UTF_8).trim();
+                        if(csp.isEmpty()){x.sendResponseHeaders(500,-1);return;}
+                        x.getResponseHeaders().set("Content-Security-Policy",csp);
+                    }
+                    x.getResponseHeaders().set("X-Content-Type-Options","nosniff");
+                    x.getResponseHeaders().set("Referrer-Policy","no-referrer");
                     x.getResponseHeaders().set("Content-Type",type);
                     x.sendResponseHeaders(200,0);in.transferTo(x.getResponseBody());
                 }
@@ -161,6 +169,9 @@ public final class Launcher {
                             if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function'||document.getElementById('sr-account-google')?.disabled!==false||window.srWindowsAuthOpen('https://example.invalid/')!==false||window.srWindowsAuthCancel()!==true)
                                throw Error('Desktop authentication bridge missing or unsafe');
                              const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            const pdf=await buildStoryExport({title:'Security fixture',chapters:[{title:'Test',text:'Offline PDF verification.'}]},'pdf');
+                            const imported=await importPdf(pdf.bytes);
+                            if(!imported.chapters.some(c=>c.text.includes('Offline PDF verification.')))throw Error('PDF round trip failed under security policy');
                             async function verifyMedia(getMedia){
                               for(let i=0;i<500;i++){
                                 const media=getMedia();
