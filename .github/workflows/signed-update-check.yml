@@ -7,11 +7,12 @@ on:
       - 'launcher/electron/update-manifest.cjs'
       - 'launcher/electron/main.cjs'
       - 'scripts/sign_update_manifest.py'
+      - 'scripts/verify_update_release.py'
       - 'tests/update-manifest.test.cjs'
       - 'tests/UpdateManifestCheck.java'
       - '.github/workflows/signed-update-check.yml'
   pull_request:
-    paths: ['launcher/shared/Updates.java', 'launcher/electron/**', 'scripts/sign_update_manifest.py', 'tests/update-manifest.test.cjs', 'tests/UpdateManifestCheck.java', '.github/workflows/signed-update-check.yml']
+    paths: ['launcher/shared/Updates.java', 'launcher/electron/**', 'scripts/sign_update_manifest.py', 'scripts/verify_update_release.py', 'tests/update-manifest.test.cjs', 'tests/UpdateManifestCheck.java', '.github/workflows/signed-update-check.yml']
   workflow_call:
 permissions:
   contents: read
@@ -47,3 +48,13 @@ jobs:
           printf 'package radio; public final class Version { public static final String VALUE = "1.11.0"; }\n' > "$work/Version.java"
           javac --release 21 -cp "$work/json.jar" -d "$work/classes" launcher/shared/Updates.java "$work/Version.java" tests/UpdateManifestCheck.java
           java -cp "$work/classes:$work/json.jar" radio.UpdateManifestCheck "$work/installers" "$work/fixture-public.pem"
+          python scripts/verify_update_release.py --version 1.12.0 --folder "$work/installers" --public-key "$work/fixture-public.pem"
+          cp "$work/installers/Story-Radio-Windows-x64.exe" "$work/original.exe"
+          printf 'tampered' >> "$work/installers/Story-Radio-Windows-x64.exe"
+          if python scripts/verify_update_release.py --version 1.12.0 --folder "$work/installers" --public-key "$work/fixture-public.pem"; then exit 1; fi
+          mv "$work/original.exe" "$work/installers/Story-Radio-Windows-x64.exe"
+          touch "$work/installers/unlisted.exe"
+          if python scripts/verify_update_release.py --version 1.12.0 --folder "$work/installers" --public-key "$work/fixture-public.pem"; then exit 1; fi
+          rm "$work/installers/unlisted.exe"
+          if python scripts/verify_update_release.py --version 1.12.1 --folder "$work/installers" --public-key "$work/fixture-public.pem"; then exit 1; fi
+          python scripts/verify_update_release.py --version 1.12.0 --folder "$work/installers" --public-key "$work/fixture-public.pem"
