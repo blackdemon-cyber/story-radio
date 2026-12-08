@@ -1,7 +1,8 @@
 name: Story Radio UI development checks
 on:
+  workflow_call:
   push:
-    branches: [story-radio-ui-foundation, story-radio-security-review]
+    branches: [main, story-radio-ui-foundation, story-radio-security-review]
   pull_request:
     paths:
       - 'reader/**'
@@ -21,7 +22,7 @@ jobs:
           node-version: '24'
       - name: Check local reader JavaScript syntax
         run: |
-          for f in reader/ui-foundation.js reader/writing-order.js reader/story-files.js reader/story-file-ui.js reader/story-exports.js reader/metadata-recovery.js reader/navigation.js reader/accessibility.js reader/player.js reader/account.js reader/google-auth.js reader/supabase-config.js; do
+          for f in reader/ui-foundation.js reader/writing-order.js reader/story-files.js reader/story-file-ui.js reader/story-exports.js reader/metadata-recovery.js reader/navigation.js reader/accessibility.js reader/player.js reader/transfer.js reader/offline.js reader/device-speech.js reader/voice-worker.js reader/account.js reader/google-auth.js reader/supabase-config.js; do
             node --check "$f"
           done
       - name: Bundle PDF export dependency

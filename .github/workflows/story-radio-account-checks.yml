@@ -1,7 +1,10 @@
 name: Story Radio account policy checks
 on:
+  workflow_call:
+  pull_request:
+    paths: ['supabase/**', 'tests/sql/**', '.github/workflows/story-radio-account-checks.yml']
   push:
-    branches: [story-radio-ui-foundation, story-radio-security-review]
+    branches: [main, story-radio-ui-foundation, story-radio-security-review]
     paths:
       - 'supabase/**'
       - 'tests/sql/**'
