@@ -1,6 +1,6 @@
 # Publisher-authenticated Story Radio updates (P-02)
 
-Status: security development branch only. Desktop verifier implemented and tested with disposable keys. Production trust key not configured. No release published. Android retains existing package ID, version-code and APK signing certificate verification. Native Authenticode, Developer ID, notarisation and physical-device tests remain separate requirements (B-14/P-20). This signature does not replace OS trust warnings, authenticate an initial installation, or protect an already-compromised user device.
+Status: security development branch only. Desktop verifier implemented and tested with disposable keys. Owner-provided Ed25519 public key pinned on the security branch; fingerprint independently recomputed and matched. Owner-local signing rehearsal and native verification pending. No release published. Android retains existing package ID, version-code and APK signing certificate verification. Native Authenticode, Developer ID, notarisation and physical-device tests remain separate requirements (B-14/P-20). This signature does not replace OS trust warnings, authenticate an initial installation, or protect an already-compromised user device.
 
 ## Why this is different
 
@@ -19,6 +19,16 @@ openssl pkey -pubin -in "$HOME/story-radio-publisher/update-public.pem" -outform
 ```
 
 Protect the passphrase and keep two encrypted backups outside GitHub. On Windows also ensure the folder is accessible only to the publisher's user account. Do not reuse the Android signing keystore, a Supabase key, GitHub token or OS signing certificate. Do not share the private key or passphrase with ChatGPT, GitHub Actions, email or the repo. Supply only update-public.pem (and its independently confirmed fingerprint) for a reviewed commit at reader/update-public-key.pem. Without that public key, desktop clients fail closed on newer updates. Never ship a fixture key. The initial trusted-key build needs a separately authenticated distribution path and owner-reviewed public fingerprint; older installed releases still use their previous checks until upgraded. Rotate compromised keys via a separately verified trusted build, not by fetching a replacement key from the release.
+
+## Pinned publisher identity
+
+Owner generated the encrypted private key locally on 8 December 2026 and supplied only the public PEM and SPKI SHA-256 fingerprint. The public key is committed at [reader/update-public-key.pem](../reader/update-public-key.pem), commit 0e0967c. Expected DER SPKI SHA-256:
+
+```
+aacf11230bbab6e2de5d350a472ce69885d57af89e5cc2addc9a36d0a47f3445
+```
+
+CI verifies Ed25519 key type and this fingerprint using Node and OpenSSL. This detects accidental replacement, but does not protect against a malicious simultaneous change to both the trusted key and its expected fingerprint; protect source and initial distribution independently. Owner should test signing a clearly labelled non-release challenge, confirm Windows filesystem ACLs and retain encrypted offline backups before release signing. Never overwrite the owner key with test fixtures.
 
 ## Manifest and release candidates
 
@@ -42,7 +52,7 @@ The verifier rejects modified, missing and unlisted installer files, a wrong ver
 
 ## Remaining gates
 
-- Publisher trust root not yet provisioned; no release signature or private key created by the assistant.
+- Publisher public key provisioned on security branch; owner-local signing rehearsal, Windows ACL and encrypted backup confirmation remain pending. No release signature or private key created by the assistant.
 - Full native Windows/macOS/Linux packaging and actual update download/launch tests, interruption and wrong-host tests at the platform level; Android emulator regression checks after shared updater edits.
 - Release workflow rehearsal with approved artifacts and owner sign-off; existing main/released versions remain unchanged.
 - P-03 build dependency provenance and P-01 licensing; platform signing/notarisation, secure key rotation, local compromise/rollback limitations. The current check prevents downgrade relative to installed version, not freeze attacks or a first-install trust problem.
