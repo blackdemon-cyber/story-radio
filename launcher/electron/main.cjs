@@ -2,8 +2,9 @@ const {app,BrowserWindow,Menu,dialog,shell,ipcMain}=require('electron');
 const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
-const {createHash,randomUUID}=require('node:crypto');
+const {randomUUID}=require('node:crypto');
 const {pipeline}=require('node:stream/promises');
+const updates=require('./update-manifest.cjs');
 const origin='http://127.0.0.1:37941';
 const repo='blackdemon-cyber/story-radio';
 const verify=process.argv.includes('--verify-reader');
@@ -35,30 +36,32 @@ async function checkUpdate(){
   checking=true;
   let temporary;
   try{
-    const response=await fetch('https://api.github.com/repos/'+repo+'/releases/latest',{signal:AbortSignal.timeout(20000)});
-    if(!response.ok)throw Error('Could not check releases.');
-    const release=await response.json();
-    const version=release.tag_name.replace(/^v/,'');
-    if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Unrecognised release version.');
-    const diff=version.split('.').map((n,i)=>Number(n)-Number(app.getVersion().split('.')[i]));
-    if((diff.find(Boolean)||0)<=0){await dialog.showMessageBox(win,{message:'You have the latest version.'});return;}
+    const response=await updates.fetchTrusted('https://api.github.com/repos/'+repo+'/releases/latest',AbortSignal.timeout(20000));
+    const release=JSON.parse((await updates.readBounded(response,1024*1024)).toString('utf8'));
+    const version=String(release.tag_name).replace(/^v/,'');
+    if(!updates.validVersion(version)||release.tag_name!=='v'+version)throw Error('Unrecognised release version.');
+    if(!updates.newer(version,app.getVersion())){await dialog.showMessageBox(win,{message:'You have the latest version.'});return;}
     const name=process.platform==='linux'?'Story-Radio-Linux-x64.deb':'Story-Radio-macOS-'+process.arch+'.pkg';
-    const asset=release.assets.find(a=>a.name===name);
-    const url='https://github.com/'+repo+'/releases/download/'+release.tag_name+'/'+name;
-    if(asset?.browser_download_url!==url||!/^sha256:[a-f0-9]{64}$/.test(asset.digest))throw Error('No verifiable installer found.');
+    const keyPath=path.join(process.resourcesPath,'reader','update-public-key.pem');
+    if(!fs.existsSync(keyPath))throw Error('Publisher update key not configured. Automatic desktop updates are disabled.');
+    const key=await fs.promises.readFile(keyPath);
+    const [manifest,signature]=await Promise.all([[updates.MANIFEST,updates.MAX],[updates.SIGNATURE,64]].map(async ([file,limit])=>updates.readBounded(await updates.fetchTrusted(updates.assetUrl(version,file),AbortSignal.timeout(20000)),limit)));
+    const asset=updates.verifyManifest(manifest,signature,key,version,name);
+    const url=updates.assetUrl(version,name);
     if((await dialog.showMessageBox(win,{message:'Download Story Radio '+version+'?',buttons:['Download','Cancel'],cancelId:1})).response!==0)return;
-    const folder=path.join(app.getPath('downloads'),'Story Radio');
-    await fs.promises.mkdir(folder,{recursive:true});
+    const base=path.join(app.getPath('userData'),'verified-updates');
+    await fs.promises.mkdir(base,{recursive:true,mode:0o700});
+    const folder=await fs.promises.mkdtemp(path.join(base,'update-'));
     temporary=path.join(folder,randomUUID()+'.part');
-    const download=await fetch(url,{signal:AbortSignal.timeout(600000)});
-    if(!download.ok)throw Error('Installer download failed.');
-    const hash=createHash('sha256');
-    await pipeline(download.body,async function*(chunks){for await(const chunk of chunks){hash.update(chunk);yield chunk;}},fs.createWriteStream(temporary,{flags:'wx',mode:0o600}));
-    if('sha256:'+hash.digest('hex')!==asset.digest||(await fs.promises.stat(temporary)).size!==asset.size)throw Error('Installer checksum mismatch.');
+    const download=await updates.fetchTrusted(url,AbortSignal.timeout(600000));
+    let size=0;
+    await pipeline(download.body,async function*(chunks){for await(const chunk of chunks){size+=chunk.length;if(size>asset.size)throw Error('Installer exceeds signed size.');yield chunk;}},fs.createWriteStream(temporary,{flags:'wx',mode:0o600}));
+    await updates.verifyFile(temporary,asset);
     const dest=path.join(folder,name);
     await fs.promises.rename(temporary,dest);temporary=null;
     if((await dialog.showMessageBox(win,{message:'Close Story Radio and update?',detail:'Chapter preparation will stop. Follow the system installer, then open Story Radio from your usual app icon.',buttons:['Close and update','Later'],cancelId:1})).response===0){
       if(!await win.webContents.executeJavaScript('readyForUpdate()'))throw Error('Your bookshelf still has unsaved changes. Finish saving, then try again.');
+      await updates.verifyFile(dest,asset);
       await openInstaller(dest);
       app.quit();
     }
