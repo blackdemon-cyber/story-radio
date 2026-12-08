@@ -397,6 +397,9 @@ async function recordingHash(groups,allowDevice=false){
     const signature=JSON.stringify(groups);
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
 }
+function usableRecording(audio){
+  return audio instanceof Blob && audio.size>44;
+}
 async function checkReady(){
   if(!chapter||generating||url||!chapter.text.trim())return;
   const token=++probe;
@@ -408,12 +411,10 @@ async function checkReady(){
       if(entry?.signature===signature){status('Ready to play');return;}
     }
     const store=db.transaction('recordings').objectStore('recordings');
-    let cached=await result(store.get('hash'));
-    if(token!==probe)return;
-    if(!cached)cached=(await result(db.transaction('recordings').objectStore('recordings').get('recent')))?.hash;
-    if(!cached||token!==probe)return;
+    const recent=await result(store.get('recent'));
+    if(token!==probe || !recent?.hash || !usableRecording(recent.audio))return;
     const hash=await recordingHash(spokenGroups());
-    if(token===probe && cached===hash)status('Ready to play');
+    if(token===probe && recent.hash===hash)status('Ready to play');
   }catch{}
 }
 // Keep a small session-only cache of bundled speech. Paragraph pauses are
@@ -478,7 +479,7 @@ async function read(){
       if(offlineAndroid&&localRead('keep-'+id,false)){recording=await getDownload(id,signature);alreadyKept=!!recording;}
       if(!recording && hash){
         const recent=await result(db.transaction('recordings').objectStore('recordings').get('recent'));
-        if(recent?.hash===hash)recording=recent.audio;
+        if(recent?.hash===hash && usableRecording(recent.audio))recording=recent.audio;
       }
     }catch{}
     if(ticket!==sequence)return;
@@ -521,9 +522,12 @@ async function read(){
     worker?.terminate();worker=null;
     parts.length=0;
     if(hash && !(offlineAndroid && localRead('keep-'+id,false)) && recording.size<=16*1024*1024){
-      const tx=db.transaction('recordings','readwrite');
-      tx.objectStore('recordings').put({hash,audio:recording},'recent');tx.objectStore('recordings').put(hash,'hash');
-      tx.onerror=event=>event.preventDefault();
+      // The optional cache must never prevent playback if storage is full.
+      try{
+        const store=db.transaction('recordings','readwrite').objectStore('recordings');
+        store.put({hash,audio:recording},'recent');
+        store.delete('hash');
+      }catch{/* The generated recording remains available for playback. */}
     }
     }
     if(offlineAndroid){
