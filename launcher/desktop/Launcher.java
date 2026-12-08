@@ -117,13 +117,16 @@ public final class Launcher {
                 display.syncExec(()->yes[0]=message(shell,"Download version "+asset.optString("version")+"?",SWT.YES|SWT.NO)==SWT.YES);
                 if(!yes[0])return;
                 File file=Updates.download(asset,new File(System.getProperty("user.home"),"Downloads/Story Radio"));
-                display.asyncExec(()->{
-                    if(message(shell,"Close Story Radio and update? Chapter preparation will stop. Follow the installer, then reopen Story Radio from its usual icon.",SWT.YES|SWT.NO)!=SWT.YES)return;
+                boolean[] install={false};
+                display.syncExec(()->install[0]=message(shell,"Close Story Radio and update? Chapter preparation will stop. Follow the installer, then reopen Story Radio from its usual icon.",SWT.YES|SWT.NO)==SWT.YES);
+                if(!install[0])return;
+                Updates.verifyFile(file,asset);
+                display.syncExec(()->{
                     if(!Boolean.TRUE.equals(reader.evaluate("return typeof readyForUpdate === 'function' && readyForUpdate();"))){
                         message(shell,"Finish saving your bookshelf, then try again.",SWT.OK);return;
                     }
                     if(org.eclipse.swt.program.Program.launch(file.getAbsolutePath()))shell.close();
-                    else message(shell,"Windows could not open the downloaded installer: "+file.getAbsolutePath(),SWT.OK);
+                    else message(shell,"Windows could not open the verified installer: "+file.getAbsolutePath(),SWT.OK);
                 });
             }catch(Exception err){if(!display.isDisposed())display.asyncExec(()->message(shell,err.toString(),SWT.OK));}
             finally{if(!display.isDisposed())display.asyncExec(()->{if(!button.isDisposed())button.setEnabled(true);});}
