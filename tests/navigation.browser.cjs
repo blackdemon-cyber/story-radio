@@ -76,3 +76,34 @@ test('reader security policy blocks injected scripts and unapproved connections'
   assert.equal(await page.evaluate(async()=>await (await fetch('https://uguxkbjscjnsfuyzlbwh.supabase.co/auth/v1/health')).text()),'ok');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('hostile backup cover is rejected and previously stored unsafe covers do not render',async()=>{
+ // Deliberately omit CSP here: the data validation must protect even the old browser edition.
+ const server=http.createServer(async(req,res)=>{
+  try{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+  if(!file.startsWith(root+path.sep))throw Error('path');
+  res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(await fs.readFile(file));}catch{res.end();}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();let requests=0;
+  await page.route('https://tracker.example.invalid/**',route=>{requests++;return route.abort();});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.waitForFunction(()=>window.srLibraryReady===true);
+  const bad='data:image/png;base64,AA==),url(https://tracker.example.invalid/opened';
+  const good='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFioAAAAASUVORK5CYII=';
+  const make=image=>({format:'story-radio-1',library:[{id:'security-fixture-book',title:'Security fixture',image,chapters:[{id:'security-fixture-chapter',title:'Chapter 1'}]}],texts:{'security-fixture-chapter':'Local test'}});
+  await page.locator('[data-sr-route="settings"]').click();
+  await page.locator('#transfer summary').click();
+  const choose=async image=>page.locator('#importShelf').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(make(image)))});
+  await choose(bad);await page.waitForFunction(()=>document.getElementById('transferStatus').textContent.includes('Invalid Story Radio backup'));
+  assert.equal(await page.locator('#backupReview').isVisible(),false);
+  await choose(good);await page.locator('#backupReview').waitFor({state:'visible'});
+  await page.locator('#cancelRestore').click();
+  const results=await page.evaluate(({bad,good})=>{book.image=bad;lastPlayed=null;cover();const unsafe=document.getElementById('cover').style.backgroundImage;
+    book.image=good;cover();const safe=document.getElementById('cover').style.backgroundImage;
+    return {unsafe,safe,invalid:[bad,'data:image/svg+xml;base64,AAAA','data:image/png;base64,A===','data:image/png;base64,AAAA\\n',42,'data:image/png;base64,'+'A'.repeat(8*1024*1024)].map(validStoryCover)};},{bad,good});
+  assert.equal(results.unsafe,'');assert.match(results.safe,/^url\("data:image\/png;base64,/);assert.deepEqual(results.invalid,[false,false,false,false,false,false]);
+  await page.locator('[data-sr-route="home"]').click();await page.waitForTimeout(150);assert.equal(requests,0);
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

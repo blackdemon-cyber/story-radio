@@ -160,6 +160,15 @@ function lastStory(){
     return {book:book.id,chapter:chapter.id,title:book.title,heading:chapter.title,colour:book.colour,image:book.image,empty:!chapter.text.trim()};
   return lastPlayed;
 }
+// Only bounded, complete raster data URLs may be used for local covers.
+function validStoryCover(value){
+  if(typeof value!=='string'||value.length>8*1024*1024)return false;
+  const match=/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value);
+  if(!match||match[0]!==value||match[1].length%4!==0)return false;
+  // Reject invalid padding and empty payloads without decoding into a second buffer.
+  const padding=match[1].endsWith('==')?2:match[1].endsWith('=')?1:0;
+  return match[1].length-padding>=2;
+}
 function cover(){
   if(lastPlayed?.book===book.id){
     Object.assign(lastPlayed,{title:book.title,colour:book.colour,image:book.image});
@@ -172,7 +181,7 @@ function cover(){
   $('resume').setAttribute('aria-label',story.empty?'Write your first lines':'Resume '+story.heading+' at '+clock(seconds)+', '+story.title+', '+Math.floor(seconds/60)+' minutes '+seconds%60+' seconds');
   $('cover').textContent=story.title;
   $('cover').style.backgroundColor=story.colour;
-  $('cover').style.backgroundImage=story.image?'url('+story.image+')':'';
+  $('cover').style.backgroundImage=validStoryCover(story.image)?'url("'+story.image+'")':'';
   $('cover').style.backgroundSize='cover';
 }
 function rememberPlaying(){
