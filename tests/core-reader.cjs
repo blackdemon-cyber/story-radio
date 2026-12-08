@@ -6,6 +6,15 @@ module.exports=async function checkCoreReader(browser){
   try{
     await page.goto('http://127.0.0.1:8000');
     await page.waitForFunction(()=>window.srLibraryReady);
+    const imported=await page.evaluate(async()=>{
+      const html='<html><head><title>Metadata</title></head><body><p>One<br>Two</p></body></html>';
+      const xml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>One</w:t><w:br/><w:t>Two</w:t><w:tab/><w:t>Three</w:t><w:cr/><w:t>Four</w:t></w:r></w:p></w:body></w:document>';
+      const doc=await importDocx(srZip([['word/document.xml',xml]]));
+      const epub=await buildStoryExport({title:'Novel',chapters:[{title:'Sunrise',text:'Morning.'}]},'epub');
+      const book=await importEpub(epub.bytes);
+      return [htmlStoryText(html),doc[0].text,book.chapters[0].text.match(/Sunrise/g)?.length];
+    });
+    assert.deepEqual(imported,['One\nTwo','One\nTwo\tThree\nFour',1]);
     const edits=await page.evaluate(async()=>{
       const edit=value=>{
         $('text').value=value;
