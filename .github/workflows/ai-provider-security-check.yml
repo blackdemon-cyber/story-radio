@@ -1,0 +1,19 @@
+name: AI provider security foundation
+on:
+  push:
+    branches: [story-radio-security-review, main]
+    paths: ['launcher/electron/ai-provider-broker.cjs', 'tests/ai-provider-broker.test.cjs', '.github/workflows/ai-provider-security-check.yml']
+  pull_request:
+    paths: ['launcher/electron/ai-provider-broker.cjs', 'tests/ai-provider-broker.test.cjs', '.github/workflows/ai-provider-security-check.yml']
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  broker-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: node --check launcher/electron/ai-provider-broker.cjs && node --test tests/ai-provider-broker.test.cjs
