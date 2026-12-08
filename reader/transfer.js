@@ -77,6 +77,25 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
   function backupContent(value){
     const {text,ranges=[]}=chapterContent(value);return {text,ranges};
   }
+  // Keep the validated backup and the current shelf independent. Do not
+  // replace the listener's global lastPlayed entry with an older checkpoint.
+  function recoveredShelf(data){
+    const texts=Object.create(null),locations=Object.create(null);
+    const library=data.library.map(source=>{
+      const id=crypto.randomUUID();
+      const selected=data.locations?.['radio:chapter-'+source.id];
+      const chapters=source.chapters.map(chapter=>{
+        const next=crypto.randomUUID();
+        texts[next]=Object.hasOwn(data.texts,chapter.id)?data.texts[chapter.id]:'';
+        locations['radio:time-'+next]=data.locations?.['radio:time-'+chapter.id];
+        if(selected===JSON.stringify(chapter.id))locations['radio:chapter-'+id]=JSON.stringify(next);
+        return {...chapter,id:next};
+      });
+      return {...source,id,title:source.title+' (recovered copy)',chapters};
+    });
+    locations['radio:preferences']=data.locations?.['radio:preferences'];
+    return {library,texts,locations};
+  }
   function candidates(data,existing){
     const used=new Set(existing.flatMap(b=>[b.id,...b.chapters.map(c=>c.id)]));
     return data.library.filter(b=>!used.has(b.id)&&b.chapters.every(c=>!used.has(c.id)));
@@ -103,25 +122,34 @@ if(location.origin==='http://127.0.0.1:37941'||window.ShelfFiles){
       }
       const existing=await result(db.transaction('books').objectStore('books').getAll());
       const count=candidates(data,existing).length;
+      copies.hidden=count===data.library.length;
+      copies.textContent='Restore all as copies ('+data.library.length+')';
       pendingBackup=data;$('backupReview').hidden=false;
       $('backupCounts').textContent=count+(count===1?' book':' books')+' to restore · '+(data.library.length-count)+' already on this device';
       $('confirmRestore').disabled=!count;note('Backup checked. Review before restoring.');
     }catch{dismissReview();note('Invalid Story Radio backup. No books were changed.');}
   }
-  $('confirmRestore').onclick=async()=>{
+  const copies=document.createElement('button');
+  copies.type='button';
+  copies.id='restoreCopies';
+  $('confirmRestore').after(copies);
+  copies.onclick=()=>restore(true);
+  $('confirmRestore').onclick=()=>restore(false);
+  async function restore(asCopies){
     if(!pendingBackup||busy)return;
     if(pendingLibrarySaves()){note('Finish saving or recover unsaved changes before restoring.');return;}
     const release=beginLibraryOperation('bookshelf restore');if(!release){note('Another library operation is in progress.');return;}
     busy=true;const origin=switching;
-    const data=pendingBackup;dismissReview();
+    const backup=pendingBackup;dismissReview();
     try{
+      const data=asCopies?recoveredShelf(backup):backup;
       const tx=db.transaction(['books','texts','shelf'],'readwrite');
       const existing=await result(tx.objectStore('books').getAll());
       const added=candidates(data,existing);
       const done=new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});
       for(const b of added){
         tx.objectStore('books').add(metadata(b));tx.objectStore('shelf').add({id:b.id,title:b.title});
-        for(const c of b.chapters)tx.objectStore('texts').put(backupContent(Object.hasOwn(data.texts,c.id)?data.texts[c.id]:''),c.id);
+        for(const c of b.chapters)tx.objectStore('texts').add(backupContent(Object.hasOwn(data.texts,c.id)?data.texts[c.id]:''),c.id);
       }
       await done;
       for(const b of added){
