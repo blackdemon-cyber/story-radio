@@ -111,7 +111,13 @@ async function importDocx(bytes){
   const paragraphs=[];
   const ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   for(const p of doc.getElementsByTagNameNS(ns,"p")){
-    const line=Array.from(p.getElementsByTagNameNS(ns,"t"),n=>n.textContent).join("");
+    const parts=[];
+    for(const node of p.getElementsByTagNameNS(ns,"*")){
+      if(node.localName==="t")parts.push(node.textContent);
+      else if(node.localName==="br"||node.localName==="cr")parts.push("\n");
+      else if(node.localName==="tab")parts.push("\t");
+    }
+    const line=parts.join("");
     const style=p.getElementsByTagNameNS(ns,"pStyle")[0]?.getAttributeNS(ns,"val")||"";
     paragraphs.push(/^Heading[12]$/i.test(style)&&line.trim()?"## "+line:line);
   }
