@@ -9,7 +9,7 @@ function validVersion(v){return typeof v==='string'&&/^(0|[1-9]\d{0,5})\.(0|[1-9
 function newer(v,current){if(!validVersion(v)||!validVersion(current))throw Error('Invalid update version.');const a=v.split('.').map(Number),b=current.split('.').map(Number);return (a.map((n,i)=>n-b[i]).find(Boolean)||0)>0;}
 function verifyManifest(bytes,signature,publicKey,version,name){
  if(!validVersion(version)||!NAMES.has(name)||!Buffer.isBuffer(bytes)||!Buffer.isBuffer(signature)||!bytes.length||bytes.length>MAX||signature.length!==64)throw Error('Invalid signed update manifest.');
- const key=crypto.createPublicKey(publicKey);
+ const key=publicKey instanceof crypto.KeyObject&&publicKey.type==='public'?publicKey:crypto.createPublicKey(publicKey);
  if(key.asymmetricKeyType!=='ed25519'||!crypto.verify(null,bytes,key,signature))throw Error('Publisher signature verification failed.');
  if(bytes.some(b=>b!==9&&b!==10&&(b<32||b>126)))throw Error('Invalid manifest encoding.');
  const lines=bytes.toString('ascii').split('\n');
