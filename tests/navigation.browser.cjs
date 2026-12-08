@@ -71,6 +71,7 @@ test('reader security policy blocks injected scripts and unapproved connections'
     return {injected:window.injected===true,violations};
   });
   assert.equal(blocked.injected,false);assert.ok(blocked.violations.includes('script-src-elem'));assert.ok(blocked.violations.includes('connect-src'));
+  assert.equal(await page.evaluate(async()=>{const url=URL.createObjectURL(new Blob(['local audio fixture']));try{return await (await fetch(url)).text();}finally{URL.revokeObjectURL(url);}}),'local audio fixture');
   await page.route('https://uguxkbjscjnsfuyzlbwh.supabase.co/**',route=>route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},body:'ok'}));
   assert.equal(await page.evaluate(async()=>await (await fetch('https://uguxkbjscjnsfuyzlbwh.supabase.co/auth/v1/health')).text()),'ok');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
