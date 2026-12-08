@@ -1,0 +1,25 @@
+name: Hosted speech privacy checks
+on:
+  push:
+    branches: [story-radio-security-review]
+    paths:
+      - 'hosted/dist/reader.js'
+      - 'tests/hosted-privacy.test.cjs'
+      - '.github/workflows/hosted-privacy-check.yml'
+  pull_request:
+    paths:
+      - 'hosted/dist/reader.js'
+      - 'tests/hosted-privacy.test.cjs'
+      - '.github/workflows/hosted-privacy-check.yml'
+permissions:
+  contents: read
+jobs:
+  hosted-privacy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --check hosted/dist/reader.js && node --test tests/hosted-privacy.test.cjs
