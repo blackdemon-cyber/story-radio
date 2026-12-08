@@ -1,0 +1,9 @@
+# Independent review findings
+
+Initial index: 8 December 2026. Claude reviewed UI commit 042080027a0336891122273ce7597a8beddd6b18. No critical findings reported in that limited review; no complete audit or native/device verification was claimed. See the [security register](https://github.com/blackdemon-cyber/story-radio/blob/story-radio-security-review/docs/security-review-register.md) and SECURITY.md for evidence and current security disposition.
+
+Security: B-12 and B-25 fixed/tested on security branch; B-15 reader regression passed; P-10 desktop policy and B-18 release gate implemented, integrated/native or full workflow verification remains outstanding. P-01, P-02, P-03, P-11, P-12, P-17, B-14 open; B-13 requires UI coordination. P-05, B-23/B-24 involve joint data protection review.
+
+Core: B-01 in PR #15; B-05/B-06/B-08/B-09/B-21/B-22/B-24 in PR #16 per PR descriptions. Neither PR has been integrated here. Remaining core findings and potential platform bugs require independent verification by core. UI: B-16, B-19, O-02 and coordinated accessibility/legal notices. Refer to detailed register for additional handoffs.
+
+Do not close a finding solely because a patch exists. Record the tested commit, platform, evidence, limitations and integration status. Maintain this index through PRs; workstream owners maintain their own detailed logs.
