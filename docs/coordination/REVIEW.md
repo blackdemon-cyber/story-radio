@@ -15,3 +15,7 @@ Do not close a finding solely because a patch exists. Record the tested commit, 
 ### Combined checks · 8 December 2026
 
 See [Core evidence](CORE.md) for #19 at 9579ffb and 24f58ef. B-01 passed the combined Windows smoke test. Thread counts and speed remain unmeasured. Browser and playback checks passed with B-15 retained. Do not close the findings until review and integration. B-23 is still outstanding.
+
+## 8 December 2026 · B-03 and B-23
+
+[PR #21](https://github.com/blackdemon-cyber/story-radio/pull/21) adds opt-in copy recovery and tests a restore race at 6dbce1f. See [Core](CORE.md) for test evidence. B-03 awaits integration. B-23 remains open for ordinary concurrent saves.
