@@ -11,7 +11,7 @@ def build(root, version, verify):
     arch = 'arm64' if platform.machine() == 'arm64' else 'x64'
     folder = root / 'build' / 'electron'
     folder.mkdir(parents=True, exist_ok=True)
-    for source in ('main.cjs', 'auth-preload.cjs'):
+    for source in ('main.cjs', 'auth-preload.cjs', 'update-manifest.cjs'):
         shutil.copy2(root / 'launcher/electron' / source, folder)
     filename = f'Story-Radio-macOS-{arch}.dmg' if mac else 'Story-Radio-Linux-x64.deb'
     package = {
@@ -19,7 +19,7 @@ def build(root, version, verify):
         'author':'Story Radio contributors', 'description':'Offline audiobook reader and chapter editor',
         'homepage':'https://github.com/blackdemon-cyber/story-radio', 'main':'main.cjs',
         'devDependencies':{'electron':'45.6.0','electron-builder':'26.0.12'},
-        'build':{'appId':'io.github.blackdemoncyber.storyradio','files':['main.cjs','auth-preload.cjs'],
+        'build':{'appId':'io.github.blackdemoncyber.storyradio','files':['main.cjs','auth-preload.cjs','update-manifest.cjs'],
                  'extraResources':[{'from':str(root/'reader'),'to':'reader'}],
                  'artifactName':filename,'mac':{'target':'dmg','category':'public.app-category.books'},
                  'linux':{'target':'deb','category':'Audio','maintainer':'Story Radio contributors <blackdemon-cyber@users.noreply.github.com>'}}
