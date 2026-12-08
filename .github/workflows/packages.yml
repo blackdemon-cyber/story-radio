@@ -18,8 +18,10 @@ jobs:
     uses: ./.github/workflows/reader-check.yml
   update-tests:
     uses: ./.github/workflows/signed-update-check.yml
+  ai-provider-tests:
+    uses: ./.github/workflows/ai-provider-security-check.yml
   assets:
-    needs: [reader-tests, account-tests, playback-tests, update-tests]
+    needs: [reader-tests, account-tests, playback-tests, update-tests, ai-provider-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
