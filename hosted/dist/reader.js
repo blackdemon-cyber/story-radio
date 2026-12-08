@@ -11,6 +11,16 @@ const narrators = [
   ['af_bella', 'Bella · American woman'], ['am_puck', 'Puck · American man']
 ];
 let sampleAudio, mediaUrl, timer, primed = false;
+// Device speech may use a remote provider, even when a browser labels it local.
+// Consent is deliberately kept in memory and scoped to the current chapter text and voice.
+let deviceVoiceConsent=null;
+function deviceSpeechAllowed(){return !!(deviceVoiceConsent&&deviceVoiceConsent.text===story.value&&deviceVoiceConsent.voice===voice.value);}
+function requestDeviceSpeech(){
+  if(deviceSpeechAllowed())return true;
+  if(!synth||!window.SpeechSynthesisUtterance)return false;
+  if(!confirm('Use this browser/device voice for this chapter? Your device or browser may send the chapter text to an external speech provider. Choose Cancel to keep your text private and select a built-in narrator.'))return false;
+  deviceVoiceConsent={text:story.value,voice:voice.value};return true;
+}
 const engines = {};
 function neural() { return voice.value.startsWith('neural-'); }
 function updateVoiceActions() {
@@ -85,7 +95,8 @@ function fallback(ticket) {
     voice.value='builtin-f3'; updateVoiceActions();
     speak('AI narrator unavailable. Preparing the lightweight voice…');
   } else if (builtin() && synth) {
-    voice.value=''; updateVoiceActions(); speak('Starting the device voice…');
+    deviceVoiceConsent=null;state='paused';
+    render('Built-in narrator unavailable. Choose another narrator, or select a device voice and tap Resume to review privacy consent.');
   } else {
     state='paused'; render('Audio could not start. Choose another narrator and tap Resume.');
   }
@@ -215,6 +226,7 @@ function cancel() {
   current = null;
 }
 function reset() {
+  deviceVoiceConsent=null;
   cancel();
   state = 'idle';
   offset = 0; fraction=0;
@@ -253,6 +265,11 @@ function speak(message) {
     render(message || 'Preparing chapter audio…');
     playBuiltin().catch(()=>fallback(ticket));
     return;
+  }
+  // All callers, including auto-advance, seeking and settings changes, pass this guard.
+  // Only an explicit Play/Resume click can grant consent; asynchronous fallback cannot.
+  if(!deviceSpeechAllowed()){
+    state='paused';render('Device voice requires consent for this chapter. Tap Resume to review, or choose a built-in narrator.');return;
   }
   const u = new SpeechSynthesisUtterance(chunks[offset]);
   current = u;
@@ -308,7 +325,11 @@ function refreshVoices() {
 }
 refreshVoices();
 if (synth) {
-  synth.addEventListener('voiceschanged',refreshVoices);
+  synth.addEventListener('voiceschanged',()=>{
+    deviceVoiceConsent=null;
+    if(state==='playing'&&!builtin()&&!neural()){cancel();state='paused';render('Device voices changed. Tap Resume to review privacy consent.');}
+    refreshVoices();
+  });
 }
 function seekTo(value) {
   if(!chunks.length) return;
@@ -334,6 +355,7 @@ play.onclick = () => {
     startMedia(generation);
   } else if (chunks.length) {
     if (neural() || builtin()) primeMedia();
+    else if(!requestDeviceSpeech()) { state='paused';render('Device voice not authorised. Choose a built-in narrator or tap Resume to review consent.');return; }
     speak();
   }
 };
@@ -352,6 +374,6 @@ function applySettings() {
   if (state === 'playing') { cancel(); speak(); } else if (mediaUrl || preparing) { cancel(); render('Paused'); }
 }
 rate.onchange = applySettings;
-voice.onchange = () => { stopPreview(); updateVoiceActions(); applySettings(); };
+voice.onchange = () => { deviceVoiceConsent=null; stopPreview(); updateVoiceActions(); applySettings(); };
 window.addEventListener('pagehide',reset);
 reset();
