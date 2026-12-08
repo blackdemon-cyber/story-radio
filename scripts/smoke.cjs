@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
   try{
+    await require("../tests/core-reader.cjs")(browser);
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     async function expand(id){
       const group=page.locator('#'+id);
@@ -305,4 +306,3 @@ const assert=require('node:assert/strict');
     console.log('Passed bookshelf persistence and continuous two-paragraph neural audio playback.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
-
