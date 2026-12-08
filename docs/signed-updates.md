@@ -32,7 +32,13 @@ python scripts/sign_update_manifest.py --version X.Y.Z --folder /path/to/reviewe
 
 The script requires all six desktop installer files, can include production/preview Android APKs if present, and verifies the resulting signature against the pinned public key. It makes no network calls and publishes nothing. It refuses existing manifest outputs or private keys inside the repository/release folder. It is an offline signing utility, not a substitute for provenance review.
 
-Before any public release, verify all artifact bytes against the manifest, verify the signature independently, check exact source commit/tag and confirm final approval. Upload manifest (story-radio-update-v1.txt), detached signature (story-radio-update-v1.sig) and exactly the listed installers together as a draft GitHub release for vX.Y.Z. Verify the uploaded draft assets against the signed originals before publishing. Never overwrite or append assets to a signed release; create a new approved version. This process is not yet rehearsed end-to-end. For Android the manifest is available for independent checking, but the app's runtime update verifier currently uses its existing APK signer check, not this manifest.
+Before any public release, run the offline verifier against the complete release directory and pinned public key, verify the exact source commit/tag and confirm final approval:
+
+```sh
+python scripts/verify_update_release.py --version X.Y.Z --folder /path/to/reviewed-installers
+```
+
+The verifier rejects modified, missing and unlisted installer files, a wrong version and an invalid signature. Use the same verification after downloading all draft assets into a fresh directory. For independent verification of an initial installation, obtain the public key and fingerprint through a separately trusted channel, not solely from the release being verified. Upload manifest (story-radio-update-v1.txt), detached signature (story-radio-update-v1.sig) and exactly the listed installers together as a draft GitHub release for vX.Y.Z. Verify the uploaded draft assets against the signed originals before publishing. Never overwrite or append assets to a signed release; create a new approved version. This process is not yet rehearsed end-to-end. For Android the manifest is available for independent checking, but the app's runtime update verifier currently uses its existing APK signer check, not this manifest.
 
 ## Remaining gates
 
