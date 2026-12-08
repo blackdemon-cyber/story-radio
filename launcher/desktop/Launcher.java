@@ -170,9 +170,13 @@ public final class Launcher {
                           (async()=>{
                             if(!window.crossOriginIsolated || typeof SharedArrayBuffer!=='function')
                               throw Error('Windows reader lacks isolation for threaded narration');
-                            if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function'||document.getElementById('sr-account-google')?.disabled!==false||window.srWindowsAuthOpen('https://example.invalid/')!==false||window.srWindowsAuthCancel()!==true)
-                               throw Error('Desktop authentication bridge missing or unsafe');
-                             const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            for(let i=0;i<50 && document.getElementById('sr-account-google')?.disabled;i++)await sleep(100);
+                            if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function')
+                              throw Error('Native authentication functions unavailable');
+                            if(document.getElementById('sr-account-google')?.disabled!==false)throw Error('Sign-in button disabled');
+                            if(window.srWindowsAuthOpen('https://example.invalid/')!==false)throw Error('Invalid URL accepted');
+                            if(window.srWindowsAuthCancel()!==true)throw Error('Native cancellation failed');
                             const pdf=await buildStoryExport({title:'Security fixture',chapters:[{title:'Test',text:'Offline PDF verification.'}]},'pdf');
                             const imported=await importPdf(pdf.bytes);
                             if(!imported.chapters.some(c=>c.text.includes('Offline PDF verification.')))throw Error('PDF round trip failed under security policy');
@@ -254,6 +258,12 @@ public final class Launcher {
                     authDeadline.set(0);return true;
                 }
             };
+            reader.addProgressListener(new ProgressAdapter(){
+                @Override public void completed(ProgressEvent event){
+                    if(reader.getUrl().startsWith(BASE))
+                        reader.execute("window.dispatchEvent(new Event('sr-windows-bridge-ready'));");
+                }
+            });
             if(!reader.setUrl(BASE))throw new IllegalStateException("Could not open the local reader.");
             boolean[] verified={false};
             if(verify)verifyReader(reader,display,verified);

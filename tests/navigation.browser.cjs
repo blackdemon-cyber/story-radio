@@ -111,3 +111,28 @@ test('hostile backup cover is rejected and previously stored unsafe covers do no
   await page.locator('[data-sr-route="home"]').click();await page.waitForTimeout(150);assert.equal(requests,0);
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('late Windows bridge enables sign-in only when both functions exist',async()=>{
+ const server=http.createServer(serve);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+  await page.waitForFunction(()=>window.srLibraryReady);
+  const button=page.locator('#sr-account-google');
+  assert.ok(await button.isDisabled());
+  await page.evaluate(()=>{
+    document.getElementById('sr-account-password').value='test-only';
+    window.srWindowsAuthOpen=()=>false;
+    window.dispatchEvent(new Event('sr-windows-bridge-ready'));
+  });
+  assert.ok(await button.isDisabled());
+  await page.evaluate(()=>{
+    window.srWindowsAuthCancel=()=>true;
+    window.dispatchEvent(new Event('sr-windows-bridge-ready'));
+  });
+  assert.ok(await button.isEnabled());
+  assert.equal(await page.locator('#sr-account-password').inputValue(),'test-only');
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

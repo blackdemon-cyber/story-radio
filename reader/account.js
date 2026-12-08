@@ -81,16 +81,22 @@ function install(doc){
   let session=null,busy=false,waiting=false,deadline=0,starting=false,queuedReturn=null;
   const googleButton=get('sr-account-google'),cancelButton=get('sr-account-google-cancel');
   const desktop=globalThis.StoryRadioDesktopAuth;
-  const windows=typeof globalThis.srWindowsAuthOpen==='function';
-  const supported=(!!desktop||windows)&&typeof createGoogleFlow==='function';
-  async function openExternal(url){if(desktop)return desktop.open(url);if(!windows||globalThis.srWindowsAuthOpen(url)!==true)throw Error('Could not open Google sign-in.');}
-  async function cancelExternal(){try{if(desktop?.cancel)await desktop.cancel();else if(windows&&typeof globalThis.srWindowsAuthCancel==="function")globalThis.srWindowsAuthCancel();}catch{/* Local cancellation remains effective. */}}
+  function windowsReady(){
+    return typeof globalThis.srWindowsAuthOpen==='function' && typeof globalThis.srWindowsAuthCancel==='function';
+  }
+  function supported(){return (!!desktop||windowsReady()) && typeof createGoogleFlow==='function';}
+  function refreshGoogleButton(){
+    if(googleButton)googleButton.disabled=!supported()||busy||waiting;
+  }
+  doc.defaultView.addEventListener('sr-windows-bridge-ready',refreshGoogleButton);
+  async function openExternal(url){if(desktop)return desktop.open(url);if(!windowsReady()||globalThis.srWindowsAuthOpen(url)!==true)throw Error('Could not open Google sign-in.');}
+  async function cancelExternal(){try{if(desktop?.cancel)await desktop.cancel();else if(windowsReady())globalThis.srWindowsAuthCancel();}catch{/* Local cancellation remains effective. */}}
   const tell=s=>{status.textContent=s;};
   function render(){
     const current=session?.active();guest.hidden=!!current;signed.hidden=!current;
     get("sr-account-identity").textContent=current?.email||"";
     for(const element of doc.querySelectorAll("[data-sr-account-control]"))element.disabled=busy||waiting;
-    if(googleButton)googleButton.disabled=!supported||busy||waiting;
+    refreshGoogleButton();
     if(cancelButton){cancelButton.hidden=!waiting;cancelButton.disabled=busy;}
     if(!current){username.value="";password.value="";}
   }
@@ -114,7 +120,7 @@ function install(doc){
     run(async()=>{await getSession().finishGoogle(url);tell("Signed in. Your stories are still local.");try{username.value=await session.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
   }
   googleButton?.addEventListener("click",async()=>{
-    if(!supported||waiting||busy)return;
+    if(!supported()||waiting||busy)return;
     starting=true;queuedReturn=null;
     await run(async()=>{
       try{await getSession().startGoogle("http://127.0.0.1:37941/auth-return",openExternal);}
