@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 module.exports=async function checkCoreReader(browser){
   const page=await browser.newPage();
   try{
+    await page.addInitScript(()=>{window.ShelfFiles={};});
     await page.goto('http://127.0.0.1:8000');
     await page.waitForFunction(()=>window.srLibraryReady);
     const imported=await page.evaluate(async()=>{
@@ -58,5 +59,33 @@ module.exports=async function checkCoreReader(browser){
       pauses:[['Wait.',1.5,'bf_emma'],['Yes.',1.5,'am_puck'],['End.',.42,'af_heart']],
       stale:false
     });
+    await page.waitForFunction(()=>!pendingLibrarySaves());
+    const original=await page.evaluate(()=>[book.id,chapter.id]);
+    const outcome=await page.evaluate(async()=>{
+      const id=chapter.id;
+      const data={format:'story-radio-1',library:[{...metadata(book),title:'Draft'}],
+        texts:{[id]:{text:'Old words',ranges:[{start:0,end:3,name:'Maya'}]}},
+        locations:{['radio:time-'+id]:'31',['radio:chapter-'+book.id]:JSON.stringify(id)}};
+      const preview=()=>$('importShelf').onchange({target:{files:[new File([JSON.stringify(data)],'draft.json')]}});
+      await preview();
+      if(!$('confirmRestore').disabled)return 'unsafe default';
+      $('cancelRestore').click();
+      await preview();
+      if(!$('restoreCopies'))return 'missing copy recovery';
+      await $('restoreCopies').onclick();
+      return $('transferStatus').textContent;
+    });
+    assert.match(outcome,/Imported 1/);
+    await page.reload();
+    await page.waitForFunction(()=>window.srLibraryReady);
+    const copy=await page.evaluate(()=>[book.id,chapter.id,book.title,chapter.text,chapter.ranges[0]?.name,book.cast[0].voice,savedSeconds(chapter.id)]);
+    assert.notEqual(copy[0],original[0]);
+    assert.notEqual(copy[1],original[1]);
+    assert.deepEqual(copy.slice(2),['Draft (recovered copy)','Old words','Maya','bf_emma',31]);
+    const untouched=await page.evaluate(async ids=>{
+      await selectBook(...ids);
+      return [chapter.text,chapter.ranges[0]?.name,savedSeconds(chapter.id),books.length];
+    },original);
+    assert.deepEqual(untouched,['She said  and goodbye.','Jay',754,2]);
   }finally{await page.close();}
 };
