@@ -43,7 +43,7 @@ function xmlDocument(text){
 function htmlStoryText(markup){
   // A template is inert: scripts, external images and links are never mounted.
   const template=document.createElement("template");template.innerHTML=markup;
-  template.content.querySelectorAll("script,style,template,noscript,iframe,object,embed,head,svg,math").forEach(n=>n.remove());
+  template.content.querySelectorAll("script,style,template,noscript,iframe,object,embed,head,title,svg,math").forEach(n=>n.remove());
   const out=[];const block=new Set(["P","DIV","SECTION","ARTICLE","LI","BLOCKQUOTE","TR","H1","H2","H3","H4","H5","H6","BR"]);
   function visit(node){
     if(node.nodeType===3){out.push(node.nodeValue);return;}
