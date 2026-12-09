@@ -1,0 +1,13 @@
+name: Verify voice pack distribution
+on:
+  push:
+    branches: ['core/voice-pack-terms']
+permissions: {contents: read}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python voice-lab/test_packs.py
