@@ -44,7 +44,8 @@ def check(key, samples, start):
     if REQUEST and str(key) != REQUEST:
         raise ValueError('Unexpected speaker')
     a = np.asarray(samples).reshape(-1)
-    assert len(a)>4000 and np.isfinite(a).all() and np.max(np.abs(a))>.005, key
+    if len(a)<=4000 or not np.isfinite(a).all() or np.max(np.abs(a))<=.005:
+        raise ValueError(f'{key}: invalid waveform, samples={len(a)}, nonfinite={np.count_nonzero(~np.isfinite(a))}')
     if REQUEST:
         pcm = (np.clip(a, -1, 1)*32767).astype('<i2')
         with open(OUTPUT, 'xb') as dest, wave.open(dest, 'wb') as out:
@@ -86,7 +87,7 @@ def kokoro():
     pins = json.loads((ROOT/'voices.json').read_text())
     assets = json.loads((ROOT.parent/'scripts/kokoro-sha256.json').read_text())
     vocab = json.loads(pathlib.Path(fetch(repo, 'tokenizer.json', assets['model/tokenizer.json'])).read_text())['model']['vocab']
-    session = ort.InferenceSession(fetch(repo,'onnx/model_quantized.onnx',assets['model/onnx/model_quantized.onnx']),providers=['CPUExecutionProvider'])
+    session = ort.InferenceSession(fetch(repo,'onnx/model.onnx','8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb'),providers=['CPUExecutionProvider'])
     errors = []
     for code, sentence in SAMPLES.items():
         if REQUEST and REQUEST[0]!=code:
