@@ -24,7 +24,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y espeak-ng
           pip install -q -r voice-lab/${{ matrix.engine }}.txt
-      - run: python -u voice-lab/check.py ${{ matrix.engine }}
+      - run: |
+          python -u voice-lab/check.py ${{ matrix.engine }}
+          python -u voice-lab/check.py ${{ matrix.engine }} --offline
         env:
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '1'

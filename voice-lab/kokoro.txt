@@ -1,3 +1,10 @@
-misaki[ja,zh,en]==0.9.4
+misaki[zh]==0.9.4
+phonemizer-fork
+espeakng-loader
+fugashi
+jaconv
+mojimoji
+unidic-lite==1.0.8
+pyopenjtalk
 onnxruntime==1.22.0
 numpy<2.3
