@@ -1,0 +1,32 @@
+name: Local language synthesis
+on:
+  push:
+    branches: ['core/local-language-adapters']
+    paths: ['voice-lab/**', '.github/workflows/local-languages.yml']
+permissions:
+  contents: read
+jobs:
+  synthesis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [piper, supertonic, kokoro]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng
+          pip install -q -r voice-lab/${{ matrix.engine }}.txt
+      - run: python -u voice-lab/check.py ${{ matrix.engine }}
+        env:
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          HF_HUB_DISABLE_XET: '1'
