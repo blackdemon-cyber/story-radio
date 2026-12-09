@@ -293,3 +293,33 @@ body.extra-type #listen .transport,body.large-type #listen .transport{display:gr
 body.extra-type #listen .dock #play,body.large-type #listen .dock #play{width:100%;aspect-ratio:auto;min-height:3.5em;border-radius:14px;grid-column:1/-1;grid-row:1}
 body.contrast .sr-player-art{background:#fff!important;color:#000;border:1px solid #000}body.contrast .sr-player-art span{text-shadow:none}
 @media(max-width:24rem){.sr-player-intro{align-items:flex-start;gap:.75rem}.sr-player-art{width:5.3rem;padding:.5rem}.sr-player-info h2{font-size:1.2em}#listen .dock #play{width:5.3rem}}
+
+/* Voice Studio: compact artwork, real metadata, no invented people or voice traits. */
+.sr-voice-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.75rem;margin:1rem 0;align-items:end}
+.sr-voice-filters>div{min-width:0}.sr-voice-filters label{font-size:.86em}
+#sr-voice-current{padding:.7rem 1rem;border-radius:12px;background:var(--wash);font-size:.9em}
+#sr-voice-count,#sr-voice-empty{color:var(--muted);font-size:.9em}
+.sr-voice-studio .sr-voice-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))}
+.sr-voice-studio .sr-voice-card{display:grid;grid-template-columns:4.5rem minmax(0,1fr);gap:.8rem;padding:1rem;background:var(--card);align-items:start}
+.sr-voice-art{display:flex;align-items:center;justify-content:center;gap:4px;aspect-ratio:1;background:#141119;border-radius:12px;color:#b99ae9}
+.sr-voice-art span{display:block;width:4px;border-radius:3px;background:currentColor}
+.sr-voice-body{min-width:0}.sr-voice-body h3{font-size:1.1em;line-height:1.3}.sr-voice-body p{overflow-wrap:anywhere;margin:.25rem 0}
+.sr-voice-studio .sr-voice-card .sr-route-actions{display:flex;gap:.35rem;margin:.65rem 0 0}
+.sr-voice-studio .sr-route-actions button{font-size:.82em;flex:1 1 auto;padding:.45em .6em;min-width:0}
+.sr-voice-body p:empty{display:none}
+body.contrast .sr-voice-art{background:white;color:black;border:1px solid black}
+@media(max-width:25rem){.sr-voice-studio .sr-voice-card{grid-template-columns:3.4rem minmax(0,1fr);padding:.7rem;gap:.6rem}}
+body.extra-type .sr-voice-studio .sr-voice-card{grid-template-columns:1fr}body.extra-type .sr-voice-art{width:4.5rem}
+
+/* Settings: grouped shortcuts and truthful integration states. */
+.sr-settings-overview>p:not(.sr-eyebrow){color:var(--muted);margin:.5rem 0 1rem}
+.sr-settings-grid,.sr-provider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem}
+.sr-settings-grid button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:.35rem;padding:1rem;font-weight:650;min-width:0;background:var(--soft)}
+.sr-settings-grid button span{font-size:.83em;color:var(--muted);font-weight:400}
+.sr-settings-panel{padding:1rem;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.sr-settings-panel>summary{padding:.4rem 0}
+.sr-provider-grid{margin-top:1rem}
+.sr-provider-grid article{border:1px solid var(--line);border-radius:12px;background:var(--soft);padding:1rem;min-width:0}
+.sr-provider-grid h3{margin:0 0 .5rem;font-size:1em}.sr-provider-grid p{font-size:.88em;color:var(--muted);margin-bottom:.5rem}
+@media(prefers-reduced-motion:no-preference){body:not([data-sr-reduce-motion]) :is(.sr-home-card,.sr-shelf-card,.sr-voice-card,.sr-settings-grid button,#sr-nav button,#play){transition:background-color 140ms ease,border-color 140ms ease,box-shadow 140ms ease}}
+body[data-sr-reduce-motion] *,body[data-sr-reduce-motion] *::before,body[data-sr-reduce-motion] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}

@@ -28,6 +28,18 @@ function installStoryNavigation(doc){
     theme.addEventListener("change",()=>{applyTheme();try{doc.defaultView.localStorage.setItem("sr-appearance-theme",theme.value);get("sr-theme-status").textContent="Theme saved on this device.";}catch{get("sr-theme-status").textContent="Theme applied for this session only."; }});
     media.addEventListener?.("change",applyTheme);
   }
+  const motion=get("sr-reduce-motion");
+  if(motion){
+    try{motion.checked=doc.defaultView.localStorage.getItem("sr-reduce-motion")==="true";}catch{}
+    const apply=()=>{doc.body.toggleAttribute("data-sr-reduce-motion",motion.checked);};
+    apply();motion.addEventListener("change",()=>{apply();try{doc.defaultView.localStorage.setItem("sr-reduce-motion",String(motion.checked));}catch{}});
+  }
+  for(const button of doc.querySelectorAll("[data-sr-settings-target]"))button.addEventListener("click",()=>{
+    const target=get(button.dataset.srSettingsTarget);
+    if(!target||target.hidden)return;
+    if(target.tagName==="DETAILS"){target.open=true;focus(target.querySelector("summary"));}
+    else focus(target);
+  });
   function setMore(open,returnFocus=false){
     if(!more||!moreRoutes)return;
     more.setAttribute("aria-expanded",String(open));
@@ -161,7 +173,7 @@ function installStoryNavigation(doc){
     setMore(false);
     if(route==="settings")get("prefs").open=true;
     if(route==="help")get("guide").open=true;
-    if(route==="voices"){get("voiceSettings").open=true;refreshVoice();}
+    if(route==="voices"){get("voiceSettings").open=true;makeVoices();refreshVoice();}
     if(route==="discover")renderDiscover();
     if(route==="home")renderHomeShelf();
     if(route==="library")renderShelf();
@@ -190,19 +202,65 @@ function installStoryNavigation(doc){
   }
   function startWriting(){if(!ready)return;get("newBook").click();focus(get("title"));}
   function openImport(){if(!navigate("library"))return;get("sr-import").open=true;focus(get("sr-import-file"));}
-  function makeVoices(){
-    const cards=get("sr-voice-cards");cards.replaceChildren();
-    for(const [id,label] of Object.entries(names)){
-      const card=doc.createElement("article"),title=doc.createElement("h3"),preview=doc.createElement("button"),use=doc.createElement("button"),status=doc.createElement("p"),actions=doc.createElement("div");
-      card.className="sr-voice-card";title.textContent=label;actions.className="sr-route-actions";
-      preview.type=use.type="button";preview.textContent="Preview voice";preview.dataset.srVoicePreview=id;
-      status.setAttribute("role","status");use.dataset.srUseVoice=id;use.textContent="Use as narrator";
-      preview.onclick=()=>{if(ready)sampleVoice(true,{voice:id,button:preview,status});};
-      use.onclick=()=>{if(!ready||!book||opening)return;const field=get("voice");field.value=id;field.dispatchEvent(new Event("change"));refreshVoice();status.textContent="Narrator selected for this story. "+savedMessage();};
-      actions.append(preview,use);card.append(title,actions,status);cards.append(card);
-    }
-    refreshVoice();
+  const voiceAPI=()=>doc.defaultView.storyRadioVoices;
+  const fallbackFavourites=()=>{try{const ids=localRead("voice-favourites-v1",[]);return new Set(Array.isArray(ids)?ids:[]);}catch{return new Set();}};
+  function installedVoices(){
+    const api=voiceAPI();
+    if(api?.list)return api.list({available:true}).filter(v=>v.available&&Array.from(get("voice").options).some(o=>o.value===v.id));
+    const favourites=fallbackFavourites();
+    return Object.entries(names).map(([id,label])=>{
+      const [speaker,description]=label.split(" · "),british=description?.startsWith("British"),female=description?.endsWith("woman");
+      return {id,label,speaker,engine:"kokoro",language:british?"en-GB":"en-US",accent:british?"British":"American",gender:female?"female":"male",available:true,favourite:favourites.has(id)};
+    });
   }
+  const languageName=code=>{try{return new Intl.DisplayNames(["en"],{type:"language"}).of(code);}catch{return code||"Unspecified";}};
+  function updateVoiceFilters(){
+    const query=get("sr-voice-search").value,language=get("sr-voice-language").value,accent=get("sr-voice-accent").value,gender=get("sr-voice-gender").value,favourites=get("sr-voice-favourites").checked;
+    let visible=0,total=0;
+    for(const card of get("sr-voice-cards").children){
+      total++;
+      const d=card.dataset;
+      const match=srSearchBooks([{title:d.search}],query).length>0&&(!language||d.language===language)&&(!accent||d.accent===accent)&&(!gender||d.gender===gender)&&(!favourites||d.favourite==="true");
+      card.hidden=!match;if(match)visible++;
+    }
+    get("sr-voice-count").textContent=visible+" of "+total+" installed "+(total===1?"voice":"voices");
+    get("sr-voice-empty").hidden=visible!==0;
+  }
+  function updateVoiceSelect(id,values,format){
+    const select=get(id),saved=select.value;
+    select.replaceChildren(new Option(id==="sr-voice-language"?"All languages":"All accents",""),...values.map(v=>new Option(format(v),v)));
+    if(values.includes(saved))select.value=saved;
+  }
+  function makeVoices(){
+    const voices=installedVoices(),cards=get("sr-voice-cards");
+    updateVoiceSelect("sr-voice-language",[...new Set(voices.map(v=>v.language).filter(Boolean))].sort(),languageName);
+    updateVoiceSelect("sr-voice-accent",[...new Set(voices.map(v=>v.accent).filter(Boolean))].sort(),v=>v);
+    cards.replaceChildren();
+    for(const v of voices){
+      const id=v.id,label=v.label||v.speaker||id;
+      const card=doc.createElement("article"),art=doc.createElement("div"),body=doc.createElement("div"),title=doc.createElement("h3"),meta=doc.createElement("p"),preview=doc.createElement("button"),use=doc.createElement("button"),favourite=doc.createElement("button"),status=doc.createElement("p"),actions=doc.createElement("div");
+      card.className="sr-voice-card";card.dataset.language=v.language||"";card.dataset.accent=v.accent||"";card.dataset.gender=v.gender||"";card.dataset.favourite=String(!!v.favourite);card.dataset.search=[label,languageName(v.language),v.accent,v.engine].filter(Boolean).join(" ");
+      art.className="sr-voice-art";art.setAttribute("aria-hidden","true");
+      for(const height of [14,28,19,38,23,12]){const bar=doc.createElement("span");bar.style.height=height+"px";art.append(bar);}
+      body.className="sr-voice-body";title.textContent=v.speaker||label;meta.textContent=[languageName(v.language),v.accent,v.gender,v.engine].filter(Boolean).join(" · ");actions.className="sr-route-actions";
+      preview.type=use.type=favourite.type="button";preview.textContent="Preview voice";preview.dataset.srVoicePreview=id;
+      status.setAttribute("role","status");use.dataset.srUseVoice=id;use.textContent="Use as narrator";
+      function showFavourite(active){card.dataset.favourite=String(active);favourite.setAttribute("aria-pressed",String(active));favourite.textContent=active?"★ Favourite":"☆ Favourite";favourite.setAttribute("aria-label",(active?"Remove ":"Add ")+title.textContent+(active?" from favourites":" to favourites"));}
+      showFavourite(!!v.favourite);
+      favourite.onclick=()=>{
+        const active=card.dataset.favourite!=="true",api=voiceAPI();
+        let ok=false;
+        if(api?.setFavourite)ok=api.setFavourite(id,active);
+        else{const ids=fallbackFavourites();if(active)ids.add(id);else ids.delete(id);ok=localWrite("voice-favourites-v1",[...ids]);}
+        if(ok){showFavourite(active);updateVoiceFilters();}else status.textContent="Could not save your favourite.";
+      };
+      preview.onclick=()=>{if(ready)sampleVoice(true,{voice:id,button:preview,status});};
+      use.onclick=()=>{if(!ready||!book||opening)return;const field=get("voice");if(!Array.from(field.options).some(o=>o.value===id))return;field.value=id;field.dispatchEvent(new Event("change"));refreshVoice();status.textContent="Narrator selected for this story. "+savedMessage();};
+      actions.append(preview,use,favourite);body.append(title,meta,actions,status);card.append(art,body);cards.append(card);
+    }
+    updateVoiceFilters();refreshVoice();
+  }
+  for(const id of ["sr-voice-search","sr-voice-language","sr-voice-accent","sr-voice-gender","sr-voice-favourites"])get(id).addEventListener(id==="sr-voice-search"?"input":"change",updateVoiceFilters);
   for(const button of buttons())button.addEventListener("click",()=>navigate(button.dataset.srRoute));
   for(const button of doc.querySelectorAll("[data-sr-go]"))button.addEventListener("click",()=>navigate(button.dataset.srGo));
   back.addEventListener("click",()=>navigate(state.current(),{backward:true}));
