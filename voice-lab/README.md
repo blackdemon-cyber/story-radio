@@ -15,3 +15,17 @@ Speaker IDs follow the publisher's map. Clancy's Australian accent is uncertain 
 ## Kokoro
 
 [Hexgrad Kokoro v1](https://huggingface.co/hexgrad/Kokoro-82M) and [ONNX Community](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) provide the shared Apache-2.0 model and speaker vectors. The language routing follows [Hexgrad KPipeline](https://github.com/hexgrad/kokoro/blob/main/kokoro/pipeline.py). [Misaki](https://github.com/hexgrad/misaki) supplies Japanese and Mandarin processors and eSpeak conversion. [eSpeak NG](https://github.com/espeak-ng/espeak-ng), dictionaries, language datasets, ONNX Runtime and all dependencies need their own distribution review. This experiment adds no model to the installer.
+
+## Local development preview
+
+Use Python 3.11 in a separate virtual environment for each engine. Run from an empty scratch directory using the full path to this folder. The first command installs the engine's test dependencies. The second downloads the model and evaluates fixed phrases. Use only trusted local directories. For example, with LAB pointing to this folder on Linux and espeak-ng installed:
+
+```sh
+python -m pip install -r "$LAB/kokoro.txt"
+python "$LAB/check.py" kokoro
+echo 'こんにちは。' | python "$LAB/check.py" kokoro --offline --render jf_alpha sample.wav
+```
+
+Substitute piper with speaker 0–9 or supertonic with F1–F5 or M1–M5 for Korean. Use the matching requirements file and run the matching setup first. Kokoro identifiers are in voices.json. Only short lines up to 180 characters are accepted. The output must be a new file. Offline mode requires cached assets and refuses normal Python socket connects. This is not an OS sandbox. Use synthetic examples only until privacy review. Never send a manuscript through CI. No generated audio is published.
+
+Development dependencies include [Supertone Python SDK](https://pypi.org/project/supertonic/1.3.1/), Piper 1.3.0, Misaki 0.9.4, [UniDic Lite 1.0.8](https://github.com/polm/unidic-lite), [fugashi](https://github.com/polm/fugashi), [NumPy](https://numpy.org/) and [Microsoft ONNX Runtime 1.22.0](https://github.com/microsoft/onnxruntime). Audit transitive versions and notices before bundling.

@@ -27,6 +27,12 @@ jobs:
       - run: |
           python -u voice-lab/check.py ${{ matrix.engine }}
           python -u voice-lab/check.py ${{ matrix.engine }} --offline
+          case "${{ matrix.engine }}" in
+            piper) echo 'Welcome to Melbourne.' | python voice-lab/check.py piper --offline --render 5 sample.wav ;;
+            supertonic) echo '안녕하세요.' | python voice-lab/check.py supertonic --offline --render F2 sample.wav ;;
+            kokoro) echo 'こんにちは。' | python voice-lab/check.py kokoro --offline --render jf_alpha sample.wav ;;
+          esac
+          python -c "import wave; w=wave.open('sample.wav'); assert w.getnframes()>4000 and w.getnchannels()==1 and w.getsampwidth()==2; print('WAV', w.getframerate(), w.getnframes())"
         env:
           OMP_NUM_THREADS: '2'
           OPENBLAS_NUM_THREADS: '1'
