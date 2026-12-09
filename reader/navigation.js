@@ -81,6 +81,22 @@ function installStoryNavigation(doc){
     const comma=value.indexOf(",");
     return comma>0&&/^data:image\/(?:png|jpeg|webp);base64$/i.test(value.slice(0,comma))&&value.length-comma>1&&(value.length-comma-1)%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(value.slice(comma+1));
   }
+  let currentArtwork=null;
+  function refreshPlayer(){
+    if(!ready||!book||!chapter)return;
+    const title=book.title||"Untitled book",art=get("sr-player-art"),img=get("sr-player-image");
+    get("sr-player-title").textContent=title;get("sr-player-art-title").textContent=title;
+    get("sr-player-chapter").textContent="Chapter "+(book.chapters.findIndex(c=>c.id===chapter.id)+1)+" · "+chapter.title;
+    const voice=get("voice"),label=voice.selectedOptions[0]?.textContent;
+    get("sr-player-narrator").textContent="Narrator · "+(label||"Choose a voice");
+    art.style.backgroundColor=/^#[0-9a-f]{6}$/i.test(book.colour||"")?book.colour:"#46315f";
+    const source=safeShelfCover(book.image)?book.image:null;
+    if(currentArtwork!==source){currentArtwork=source;img.hidden=true;img.removeAttribute("src");if(source)img.src=source;}
+  }
+  const playerImage=get("sr-player-image");
+  playerImage.addEventListener("load",()=>{playerImage.hidden=!currentArtwork||playerImage.getAttribute("src")!==currentArtwork;});
+  playerImage.addEventListener("error",()=>{playerImage.hidden=true;});
+  for(const id of ["title","heading","colour"])get(id).addEventListener("input",refreshPlayer);
   async function loadShelfArtwork(id,cover,revision){
     try{
       const row=await result(db.transaction("books").objectStore("books").get(id));
@@ -149,6 +165,7 @@ function installStoryNavigation(doc){
     if(route==="discover")renderDiscover();
     if(route==="home")renderHomeShelf();
     if(route==="library")renderShelf();
+    if(route==="listen")refreshPlayer();
     if(focusHeading)focus(heading);
   }
   function navigate(route,{backward=false,focusHeading=true,fromReader=false}={}){
@@ -197,9 +214,9 @@ function installStoryNavigation(doc){
   get("sr-discover-query").addEventListener("input",renderDiscover);
   doc.querySelector(".mast a")?.addEventListener("click",e=>{e.preventDefault();navigate("help");});
   doc.addEventListener("sr-reader-view",e=>{if(!applying&&ready)navigate(e.detail,{fromReader:true,focusHeading:false});});
-  doc.addEventListener("sr-library-selection",()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();if(state.current()==="library")renderShelf();}});
-  get("voice").addEventListener("change",refreshVoice);
-  const observer=new doc.defaultView.MutationObserver(()=>{if(ready){renderDiscover();refreshVoice();if(state.current()==="home")renderHomeShelf();if(state.current()==="library")renderShelf();}});
+  doc.addEventListener("sr-library-selection",()=>{if(ready){renderDiscover();refreshVoice();refreshPlayer();if(state.current()==="home")renderHomeShelf();if(state.current()==="library")renderShelf();}});
+  get("voice").addEventListener("change",()=>{refreshVoice();refreshPlayer();});
+  const observer=new doc.defaultView.MutationObserver(()=>{if(ready){renderDiscover();refreshVoice();refreshPlayer();if(state.current()==="home")renderHomeShelf();if(state.current()==="library")renderShelf();}});
   observer.observe(get("books"),{childList:true,subtree:true,characterData:true});
   function initialise(){if(ready)return;ready=true;makeVoices();render(false);}
   doc.addEventListener("sr-library-ready",initialise,{once:true});
