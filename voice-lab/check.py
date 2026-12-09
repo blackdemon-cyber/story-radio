@@ -57,8 +57,7 @@ def piper():
     from piper import PiperVoice, SynthesisConfig
     repo = 'DataCraftsmanAustralia/piper-en_AU-librivox-medium'
     name = 'en_AU-librivox-medium.onnx'
-    fetch(repo, name+'.json','e0d8d381bf3eedeb7483cfa4ab5333d45284d30822bbc93f39fd10dc2935c1c1')
-    model = PiperVoice.load(fetch(repo, name,'f34849bce64d803d0fe90087766d5d6f2a8215a12edad43e486d77072df7dd41'))
+    model = PiperVoice.load(str(installed / name))
     print('Jenny (Dioco) · Jenny TTS dataset · DataCraftsmanAustralia · LibriVox')
     for i in range(10):
         if REQUEST and str(i)!=REQUEST:
@@ -70,7 +69,7 @@ def piper():
 def supertonic():
     from supertonic import TTS
     print('SDK',importlib.metadata.version('supertonic'))
-    tts = TTS(auto_download=not OFFLINE)
+    tts = TTS(model_dir=str(installed), auto_download=False)
     print('MODEL',getattr(tts,'model_dir',None),getattr(tts,'model_name',None))
     for key in ['F1','F2','F3','F4','F5','M1','M2','M3','M4','M5']:
         if REQUEST and key!=REQUEST:
@@ -115,6 +114,9 @@ def kokoro():
 
 REQUEST = TEXT = OUTPUT = None
 if __name__ == '__main__':
+    if sys.argv[1] in ('piper','supertonic'):
+        from pack import verified_install
+        installed = verified_install(sys.argv[1])
     if '--render' in sys.argv:
         if not OFFLINE or len(sys.argv)!=6 or sys.argv[2:4]!=['--offline','--render']:
             raise SystemExit('Use ENGINE --offline --render SPEAKER new.wav with a short line on stdin')

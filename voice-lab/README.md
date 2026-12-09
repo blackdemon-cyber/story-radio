@@ -26,6 +26,14 @@ python "$LAB/check.py" kokoro
 echo 'こんにちは。' | python "$LAB/check.py" kokoro --offline --render jf_alpha sample.wav
 ```
 
-Substitute piper with speaker 0–9 or supertonic with F1–F5 or M1–M5 for Korean. Use the matching requirements file and run the matching setup first. Kokoro identifiers are in voices.json. Only short lines up to 180 characters are accepted. The output must be a new file. Offline mode requires cached assets and refuses normal Python socket connects. This is not an OS sandbox. Use synthetic examples only until privacy review. Never send a manuscript through CI. No generated audio is published.
+For Piper and Supertonic, install the matching runtime requirements in a separate environment. Then run the following from the repository root, substituting supertonic for piper when needed. Read the terms printed by the installer before typing AGREE. Declining ends the install before the first download. Choose a new pack directory.
+
+```sh
+python voice-lab/pack.py piper ./australian-voices
+export STORY_RADIO_VOICE_PACK="$PWD/australian-voices"
+echo 'Welcome to Melbourne.' | python voice-lab/check.py piper --offline --render 5 sample.wav
+```
+
+For Korean, select F1–F5 or M1–M5. The model-only pack contains upstream notices, complete terms and a local acceptance record. Runtime redistribution needs a separate GPL review for Piper. The credits panel in the reader links to the offline legal files. Pack downloads are currently available through the developer installer. Kokoro identifiers are in voices.json. Only short lines up to 180 characters are accepted. The output must be a new file. Offline mode requires cached assets and refuses normal Python socket connects. This is not an OS sandbox. Use synthetic examples only until privacy review. Never send a manuscript through CI. No generated audio is published.
 
 Development dependencies include [Supertone Python SDK](https://pypi.org/project/supertonic/1.3.1/), Piper 1.3.0, Misaki 0.9.4, [UniDic Lite 1.0.8](https://github.com/polm/unidic-lite), [fugashi](https://github.com/polm/fugashi), [NumPy](https://numpy.org/) and [Microsoft ONNX Runtime 1.22.0](https://github.com/microsoft/onnxruntime). Audit transitive versions and notices before bundling.

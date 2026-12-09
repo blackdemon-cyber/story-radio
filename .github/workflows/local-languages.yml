@@ -1,7 +1,7 @@
 name: Local language synthesis
 on:
   push:
-    branches: ['core/local-language-adapters']
+    branches: ['core/local-language-adapters', 'core/voice-pack-terms']
     paths: ['voice-lab/**', '.github/workflows/local-languages.yml']
 permissions:
   contents: read
@@ -25,6 +25,10 @@ jobs:
           sudo apt-get install -y espeak-ng
           pip install -q -r voice-lab/${{ matrix.engine }}.txt
       - run: |
+          if [ "${{ matrix.engine }}" != "kokoro" ]; then
+            export STORY_RADIO_VOICE_PACK="$RUNNER_TEMP/${{ matrix.engine }}-pack"
+            echo AGREE | python voice-lab/pack.py "${{ matrix.engine }}" "$STORY_RADIO_VOICE_PACK"
+          fi
           python -u voice-lab/check.py ${{ matrix.engine }}
           python -u voice-lab/check.py ${{ matrix.engine }} --offline
           case "${{ matrix.engine }}" in

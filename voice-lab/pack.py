@@ -65,6 +65,26 @@ def install(pack, destination, confirm=input, retrieve=download):
     return True
 
 
+def verified_install(pack):
+    location = os.environ.get("STORY_RADIO_VOICE_PACK")
+    if not location:
+        raise SystemExit("Install the pack with voice-lab/pack.py and set STORY_RADIO_VOICE_PACK to its directory.")
+    root = Path(location)
+    receipt = json.loads((root / "Story-Radio-receipt.json").read_text(encoding="utf-8"))
+    if (receipt.get("pack"), receipt.get("revision"), receipt.get("termsSha256")) != (
+        pack, PACKS[pack]["revision"], agreement(pack)[1]
+    ):
+        raise ValueError("Pack revision or terms changed. Install the current pack in a new directory.")
+    for name, expected in PACKS[pack]["files"].items():
+        with (root / name).open("rb") as stream:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != expected:
+            raise ValueError(f"Damaged voice pack file: {name}")
+    return root
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pack", choices=PACKS)
