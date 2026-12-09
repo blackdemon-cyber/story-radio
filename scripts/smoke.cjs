@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
   try{
+    await require("../tests/kokoro-catalogue.cjs")(browser);
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     async function expand(id){
       const group=page.locator('#'+id);

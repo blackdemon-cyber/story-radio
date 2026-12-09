@@ -1,5 +1,42 @@
 const $=id=>document.getElementById(id), audio=$('audio');
 const names={af_heart:'Heart · American woman',am_michael:'Michael · American man',bf_emma:'Emma · British woman',bm_george:'George · British man',af_bella:'Bella · American woman',am_puck:'Puck · American man'};
+// Official Kokoro v1.0 IDs. Catalogue membership alone never enables inference.
+const kokoroIds=["af_heart","af_alloy","af_aoede","af_bella","af_jessica","af_kore","af_nicole","af_nova","af_river","af_sarah","af_sky","am_adam","am_echo","am_eric","am_fenrir","am_liam","am_michael","am_onyx","am_puck","am_santa","bf_alice","bf_emma","bf_isabella","bf_lily","bm_daniel","bm_fable","bm_george","bm_lewis","jf_alpha","jf_gongitsune","jf_nezumi","jf_tebukuro","jm_kumo","zf_xiaobei","zf_xiaoni","zf_xiaoxiao","zf_xiaoyi","zm_yunjian","zm_yunxi","zm_yunxia","zm_yunyang","ef_dora","em_alex","em_santa","ff_siwis","hf_alpha","hf_beta","hm_omega","hm_psi","if_sara","im_nicola","pf_dora","pm_alex","pm_santa"];
+const voiceLocales={
+  a:['en-US','American'],b:['en-GB','British'],j:['ja-JP','Japanese'],
+  z:['zh-CN','Mandarin'],h:['hi-IN','Hindi'],e:['es','Spanish'],
+  p:['pt-BR','Brazilian'],i:['it-IT','Italian'],f:['fr-FR','French']
+};
+const kokoroCatalogue=Object.freeze(kokoroIds.map(id=>{
+  const [language,accent]=voiceLocales[id[0]];
+  const available=id[0]==='a'||id[0]==='b';
+  const speaker=id[3].toUpperCase()+id.slice(4);
+  const gender=id[1]==='f'?'female':'male';
+  return Object.freeze({id,engine:'kokoro',model:'Kokoro-82M v1.0',speaker,gender,language,accent,
+    available,availability:available?'bundled':'pending-language-processor',
+    label:speaker+' · '+accent+' '+(gender==='female'?'woman':'man')});
+}));
+const favouriteKey='voice-favourites-v1';
+function favouriteIds(){
+  const saved=localRead(favouriteKey,[]);
+  return new Set(Array.isArray(saved)?saved:[]);
+}
+window.storyRadioVoices=Object.freeze({
+  list({language,accent,engine,available,favouritesOnly=false}={}){
+    const favourites=favouriteIds();
+    return kokoroCatalogue.filter(v=>(!language||v.language===language||v.language.split('-')[0]===language)
+      &&(!accent||v.accent===accent)&&(!engine||v.engine===engine)
+      &&(available===undefined||v.available===available)&&(!favouritesOnly||favourites.has(v.id)))
+      .map(v=>({...v,favourite:favourites.has(v.id)}));
+  },
+  setFavourite(id,value){
+    if(!kokoroCatalogue.some(v=>v.id===id&&v.available)||typeof value!=='boolean')return false;
+    const ids=favouriteIds();
+    if(value)ids.add(id);else ids.delete(id);
+    return localWrite(favouriteKey,[...ids]);
+  }
+});
+for(const voice of kokoroCatalogue)if(voice.available)names[voice.id]=voice.label;
 for(const [id,label] of Object.entries(names)) $('voice').add(new Option(label,id));
 let db,books=[],book,chapter,worker,url,sequence=0,readyKey='',generating=false;
 function status(msg,spoken=msg){$('status').textContent=msg;announcePlayback(spoken);}
