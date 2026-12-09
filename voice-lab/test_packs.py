@@ -4,7 +4,8 @@ import io
 import json
 from pathlib import Path
 import tempfile
-from pack import HERE, PACKS, TERMS, LEGAL, agreement, install
+import os
+from pack import HERE, PACKS, TERMS, LEGAL, agreement, install, verified_install
 import hashlib
 
 with tempfile.TemporaryDirectory() as temp:
@@ -32,3 +33,21 @@ with tempfile.TemporaryDirectory() as temp:
         assert (dest / notice).read_bytes() == (LEGAL / bundled).read_bytes()
         assert set(info["files"]) <= {str(p.relative_to(dest)) for p in dest.rglob("*")}
         print("Verified",pack,len(info["files"]),"upstream files and",len(TERMS[pack]),"offline notices")
+        os.environ["STORY_RADIO_VOICE_PACK"] = str(dest)
+        assert verified_install(pack) == dest
+        receipt_path = dest / "Story-Radio-receipt.json"
+        receipt_path.write_text(json.dumps({**receipt, "termsSha256": "outdated"}))
+        try:
+            verified_install(pack)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("outdated terms accepted")
+        receipt_path.write_text(json.dumps(receipt))
+        (dest / "README.md").write_bytes(b"changed")
+        try:
+            verified_install(pack)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("modified file accepted")
