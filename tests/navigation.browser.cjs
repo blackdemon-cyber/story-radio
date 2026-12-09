@@ -30,7 +30,7 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    assert.deepEqual(saved,{title:'Café story',text:'First chapter text.'});
    await go('discover');await page.locator('#sr-discover-query').fill('cafe');assert.equal(await page.locator('#sr-discover-results article').count(),1);
    await page.locator('#sr-discover-results article button').filter({hasText:'Edit'}).click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');
-   await go('voices');await visible('#sr-voice-cards');assert.equal(await page.locator('[data-sr-voice-preview]').count(),6);assert.equal(await page.locator('[data-sr-use-voice="af_heart"]').isDisabled(),true);
+   await go('voices');await visible('#sr-voice-cards');assert.equal(await page.locator('[data-sr-voice-preview]').count(),28);assert.equal(await page.locator('[data-sr-use-voice="af_heart"]').isDisabled(),true);
    await page.locator('[data-sr-use-voice="bm_george"]').click();assert.equal(await page.locator('[data-sr-use-voice="bm_george"]').getAttribute('aria-pressed'),'true');
    await waitSaved();
    await go('listen');await visible('#listen');await hidden('#edit');

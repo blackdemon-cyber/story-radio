@@ -21,16 +21,19 @@ function favouriteIds(){
   const saved=localRead(favouriteKey,[]);
   return new Set(Array.isArray(saved)?saved:[]);
 }
+// Engine adapters own speaker identity and availability. Never infer a
+// processor from the language of the manuscript or change a saved key.
+const localVoiceEngines=new Map([['kokoro',kokoroCatalogue]]);
 window.storyRadioVoices=Object.freeze({
   list({language,accent,engine,available,favouritesOnly=false}={}){
     const favourites=favouriteIds();
-    return kokoroCatalogue.filter(v=>(!language||v.language===language||v.language.split('-')[0]===language)
+    return [...localVoiceEngines.values()].flat().filter(v=>(!language||v.language===language||v.language.split('-')[0]===language)
       &&(!accent||v.accent===accent)&&(!engine||v.engine===engine)
       &&(available===undefined||v.available===available)&&(!favouritesOnly||favourites.has(v.id)))
       .map(v=>({...v,favourite:favourites.has(v.id)}));
   },
   setFavourite(id,value){
-    if(!kokoroCatalogue.some(v=>v.id===id&&v.available)||typeof value!=='boolean')return false;
+    if(![...localVoiceEngines.values()].some(voices=>voices.some(v=>v.id===id&&v.available))||typeof value!=='boolean')return false;
     const ids=favouriteIds();
     if(value)ids.add(id);else ids.delete(id);
     return localWrite(favouriteKey,[...ids]);

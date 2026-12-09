@@ -32,9 +32,17 @@ for name in ('config.json','tokenizer.json','tokenizer_config.json','onnx/model_
         shutil.copyfileobj(reply,out)
 assert (ROOT/'model/onnx/model_quantized.onnx').stat().st_size==92361116
 
+# Reviewed build baseline from CI run 48198905270. Reject upstream drift.
 import hashlib, json
-print('DIGESTS', json.dumps({str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-    for p in [*ROOT.glob('*.bin'), ROOT/'kokoro.js', *sorted((ROOT/'model').rglob('*'))] if p.is_file()}))
+manifest = json.loads((ROOT.parent/'scripts/kokoro-sha256.json').read_text())
+for path, expected in manifest.items():
+    with (ROOT/path).open('rb') as stream:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024*1024), b''):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        raise ValueError('Kokoro asset integrity mismatch: '+path)
+print('Verified Kokoro files:', len(manifest))
 
 # Microsoft publishes runtime licence and third-party notices with its 1.22 distribution.
 import zipfile
