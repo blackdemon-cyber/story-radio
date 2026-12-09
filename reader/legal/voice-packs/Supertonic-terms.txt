@@ -1,0 +1,6 @@
+Supertonic 3 optional voice pack agreement
+
+By accepting this agreement, you agree to comply with the accompanying BigScience Open RAIL-M License, including all use restrictions in Attachment A, whenever you use or distribute this model. You must provide that licence to recipients, notify them of the restrictions and include those restrictions as enforceable provisions in agreements governing their use or distribution. Keep the required notices and mark modified files. See the full accompanying licence for all terms.
+
+Model by Supertone. Story Radio supplies unchanged weights and preset files.
+Source: https://huggingface.co/Supertone/supertonic-3

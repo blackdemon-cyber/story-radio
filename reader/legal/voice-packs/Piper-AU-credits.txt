@@ -1,0 +1,6 @@
+Australian English · DataCraftsmanAustralia Piper LibriVox medium
+
+This unchanged model is licensed under CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Base checkpoint en_GB-jenny_dioco-medium derives from the Jenny TTS dataset by Jenny (Dioco). The ten Australian training voices are credited to their LibriVox narrators in Piper-AU-attribution.txt.
+Source: https://huggingface.co/DataCraftsmanAustralia/piper-en_AU-librivox-medium
