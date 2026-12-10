@@ -466,3 +466,68 @@ body:not(.contrast) #edit #heading:focus-visible,body:not(.contrast) #edit #text
  body:not(.contrast):not(.large-type):not(.extra-type) #edit #sr-studio-chapters [aria-current=true]:hover{background:var(--accent)}
 }
 @media(max-width:40rem){.sr-studio-font-controls{flex-basis:100%}.sr-studio-font-controls select{flex:1 1 8rem}.sr-studio-editor-bar #sr-studio-focus{margin-left:auto}}
+
+/* Screenshot-led refinement: calm app surfaces, compact tools, real local history. */
+body[data-sr-theme="light"]:not(.contrast){background:var(--paper)}
+body:not(.contrast) #edit :is(.sr-studio-left,.sr-studio-right,.sr-studio-page,.sr-studio-editor-bar){border-color:color-mix(in srgb,var(--line) 65%,var(--card))}
+#edit .sr-studio-panel>summary{font-weight:600}
+#edit .sr-studio-panel label{font-weight:550}
+#edit #heading{font-weight:600}
+#edit .sr-studio-chapter-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+#edit .sr-studio-chapter-top button{font-size:.78em;font-weight:600;min-height:44px;padding:.4em .25em}
+#edit #sr-studio-chapters button{font-weight:550}
+#edit .sr-studio-font-controls label{font-weight:500}
+#edit .sr-studio-font-controls select,#edit #sr-studio-focus{font-weight:500}
+#edit .sr-studio-editor-bar{padding:.25rem .65rem}
+#edit .sr-studio-note{line-height:1.5}
+#edit .sr-spelling-privacy summary{font-size:.8em;font-weight:500;color:var(--muted)}
+#sr-history-card{padding:.75rem;border:1px solid var(--line);border-radius:10px;background:var(--soft);min-width:0}
+#sr-history-card .sr-history-label{font-weight:600;margin:0 0 .3rem}
+#sr-history-excerpt{font-size:.85em;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+#sr-history-card #restoreDraft{width:100%;font-size:.82em;font-weight:550;margin:.65rem 0 0}
+#sr-studio-history-note{padding:.5rem 0}
+@media(min-width:75rem){
+ body:not(.large-type):not(.extra-type) #edit .sr-studio-left{display:flex;flex-direction:column}
+ body:not(.large-type):not(.extra-type) #edit .sr-studio-left .sr-studio-writing-tools{margin-top:auto}
+ body:not(.large-type):not(.extra-type) #edit :is(.sr-studio-left,.sr-studio-right) .sr-studio-panel>summary{font-size:.94em;min-height:44px}
+ body:not(.large-type):not(.extra-type) #edit :is(.sr-studio-left,.sr-studio-right) :is(input,select){font-size:.88em;min-height:44px}
+ body:not(.large-type):not(.extra-type) #edit .sr-studio-left #title{font-weight:550}
+ body:not(.large-type):not(.extra-type) #edit #text{line-height:1.62}
+ body:not(.large-type):not(.extra-type) #sr-main[data-sr-current=write]>.sr-nav button{font-weight:550}
+}
+/* The player keeps native audio controls, but its main transport has recognisable symbols. */
+#listen.sr-player{max-width:54rem;padding:clamp(1rem,2.5vw,1.6rem)}
+#listen .sr-player-art{width:clamp(6rem,15vw,10.5rem)}
+#listen .sr-player-info h2{font-weight:600;margin-bottom:.4rem}
+#listen .sr-player-intro{gap:clamp(1rem,3vw,2rem)}
+#listen .dock{background:var(--soft);border-radius:16px}
+#listen .sr-player-picker{max-width:none;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+#listen .sr-player-picker label{font-size:.86em;font-weight:550;margin:0}
+#listen .sr-player-picker select{flex:1 1 12rem;width:auto;min-height:44px}
+#listen .dock #play{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.25rem;font-size:.78em}
+#listen .dock #play::before{content:"";display:block;width:23px;height:23px;background:currentColor;clip-path:polygon(19% 0,100% 50%,19% 100%)}
+#listen .dock #play[data-sr-play-state="pause"]::before{clip-path:polygon(12% 0,40% 0,40% 100%,12% 100%,12% 0,60% 0,88% 0,88% 100%,60% 100%,60% 0)}
+#listen .dock #play[data-sr-play-state="cancel"]::before{clip-path:inset(12% round 2px)}
+#listen .transport #back,#listen .transport #next{min-width:44px;font-weight:550;background:var(--card)}
+#listen .transport #back::before{content:"↶";font-size:1.2em;margin-right:.3em}
+#listen .transport #next::before{content:"↷";font-size:1.2em;margin-right:.3em}
+#listen .sr-player-state{background:transparent;border:1px solid var(--line);border-radius:12px;padding:.65rem .85rem}
+#listen .mix label{font-size:.88em;font-weight:550;margin:.45em 0}
+#listen .sr-player-info button,#listen #readAlong{font-weight:550}
+body.extra-type #listen .dock #play,body.large-type #listen .dock #play{flex-direction:row;font-size:1em}
+body.extra-type #listen .sr-player-intro{flex-wrap:wrap}
+@media(max-width:40rem){#listen .sr-player-art{width:5.7rem}#listen .sr-player-picker select{flex-basis:8rem}#listen .transport #back::before,#listen .transport #next::before{display:none}}
+/* Voice cards: one small favourite action instead of a full-width extra button. */
+.sr-voice-studio .sr-voice-title-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-width:0}
+.sr-voice-studio .sr-voice-title-row h3{min-width:0;font-weight:600}
+.sr-voice-studio .sr-voice-star{flex:none;width:44px;min-width:44px;min-height:44px;padding:0;font-size:1.45rem;line-height:1;color:var(--accent);border-color:transparent;background:transparent}
+.sr-voice-studio .sr-voice-star[aria-pressed=true]{color:var(--accent);background:var(--wash);border-color:var(--line)}
+.sr-voice-studio .sr-voice-card .sr-route-actions button{font-weight:550;min-height:44px}
+.sr-voice-studio .sr-voice-card [data-sr-use-voice][aria-pressed=true]{opacity:1;color:var(--ink);border-color:var(--line)}
+.sr-voice-studio .sr-voice-art{align-self:start;margin-top:.15rem}
+.sr-voice-studio .sr-voice-card{align-items:start}
+.sr-voice-studio .sr-voice-filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.sr-voice-studio .sr-voice-filters label{font-weight:550}
+.sr-voice-studio #sr-voice-search::placeholder{color:var(--muted)}
+body.contrast .sr-voice-studio .sr-voice-star{border-color:var(--line)}
+body.extra-type #edit .sr-studio-chapter-top{grid-template-columns:1fr}

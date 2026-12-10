@@ -99,7 +99,8 @@ function installStoryNavigation(doc){
     if(!ready||!book||!chapter)return;
     const title=book.title||"Untitled book",art=get("sr-player-art"),img=get("sr-player-image");
     get("sr-player-title").textContent=title;get("sr-player-art-title").textContent=title;
-    get("sr-player-chapter").textContent="Chapter "+(book.chapters.findIndex(c=>c.id===chapter.id)+1)+" · "+chapter.title;
+    const chapterNumber="Chapter "+(book.chapters.findIndex(c=>c.id===chapter.id)+1),chapterTitle=String(chapter.title||"");
+    get("sr-player-chapter").textContent=chapterTitle===chapterNumber||chapterTitle.startsWith(chapterNumber+":")?chapterTitle:chapterNumber+(chapterTitle?" · "+chapterTitle:"");
     const voice=get("voice"),label=voice.selectedOptions[0]?.textContent;
     get("sr-player-narrator").textContent="Narrator · "+(label||"Choose a voice");
     art.style.backgroundColor=/^#[0-9a-f]{6}$/i.test(book.colour||"")?book.colour:"#46315f";
@@ -242,13 +243,13 @@ function installStoryNavigation(doc){
     for(const v of voices){
       const id=v.id,label=v.label||v.speaker||id;
       const card=doc.createElement("article"),art=doc.createElement("div"),body=doc.createElement("div"),title=doc.createElement("h3"),meta=doc.createElement("p"),preview=doc.createElement("button"),use=doc.createElement("button"),favourite=doc.createElement("button"),status=doc.createElement("p"),actions=doc.createElement("div");
-      card.className="sr-voice-card";card.dataset.language=v.language||"";card.dataset.accent=v.accent||"";card.dataset.gender=v.gender||"";card.dataset.favourite=String(!!v.favourite);card.dataset.search=[label,languageName(v.language),v.accent,v.engine].filter(Boolean).join(" ");
+      card.className="sr-voice-card";favourite.className="sr-voice-star";card.dataset.language=v.language||"";card.dataset.accent=v.accent||"";card.dataset.gender=v.gender||"";card.dataset.favourite=String(!!v.favourite);card.dataset.search=[label,languageName(v.language),v.accent,v.engine].filter(Boolean).join(" ");
       art.className="sr-voice-art";art.setAttribute("aria-hidden","true");
       for(const height of [14,28,19,38,23,12]){const bar=doc.createElement("span");bar.style.height=height+"px";art.append(bar);}
       body.className="sr-voice-body";title.id="sr-voice-name-"+cards.childElementCount;title.textContent=v.speaker||label;preview.setAttribute("aria-describedby",title.id);use.setAttribute("aria-describedby",title.id);meta.textContent=[languageName(v.language),v.gender,v.engine==="kokoro"?"Kokoro":v.engine].filter(Boolean).join(" · ");actions.className="sr-route-actions";
       preview.type=use.type=favourite.type="button";preview.textContent="Preview voice";preview.dataset.srVoicePreview=id;
       status.setAttribute("role","status");use.dataset.srUseVoice=id;use.textContent="Use as narrator";
-      function showFavourite(active){card.dataset.favourite=String(active);favourite.setAttribute("aria-pressed",String(active));favourite.textContent=active?"★ Favourite":"☆ Favourite";favourite.setAttribute("aria-label",(active?"Remove ":"Add ")+title.textContent+(active?" from favourites":" to favourites"));}
+      function showFavourite(active){card.dataset.favourite=String(active);favourite.setAttribute("aria-pressed",String(active));favourite.textContent=active?"★":"☆";favourite.title=active?"Remove from favourites":"Add to favourites";favourite.setAttribute("aria-label",(active?"Remove ":"Add ")+title.textContent+(active?" from favourites":" to favourites"));}
       showFavourite(!!v.favourite);
       favourite.onclick=()=>{
         const active=card.dataset.favourite!=="true",api=voiceAPI();
@@ -259,7 +260,8 @@ function installStoryNavigation(doc){
       };
       preview.onclick=()=>{if(ready)sampleVoice(true,{voice:id,button:preview,status});};
       use.onclick=()=>{if(!ready||!book||opening)return;const field=get("voice");if(!Array.from(field.options).some(o=>o.value===id))return;field.value=id;field.dispatchEvent(new Event("change"));refreshVoice();status.textContent="Narrator selected for this story. "+savedMessage();};
-      actions.append(preview,use,favourite);body.append(title,meta,actions,status);card.append(art,body);cards.append(card);
+      const titleRow=doc.createElement("div");titleRow.className="sr-voice-title-row";titleRow.append(title,favourite);
+      actions.append(preview,use);body.append(titleRow,meta,actions,status);card.append(art,body);cards.append(card);
     }
     updateVoiceFilters();refreshVoice();
   }

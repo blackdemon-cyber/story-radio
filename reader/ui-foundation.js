@@ -35,8 +35,17 @@ function installStoryRadioUI(doc) {
   doc.addEventListener("keydown",e=>{if(e.key==="Escape"&&studio?.classList.contains("sr-studio-focused")&&!studio.hidden){setFocus(false);focusButton.focus();}});
   doc.addEventListener("sr-reader-view",e=>{if(e.detail!=="write")setFocus(false);});
   const chapterList=get("sr-studio-chapters"),chapterSelect=get("editChapters"),historyNote=get("sr-studio-history-note");
+  function refreshHistory(){
+    const restore=get("restoreDraft"),card=get("sr-history-card"),excerpt=get("sr-history-excerpt");
+    if(!restore||!card||!excerpt)return;
+    const previous=typeof chapter!=="undefined"?chapter?.previous:null;
+    const available=!restore.hidden;
+    card.hidden=!available;if(historyNote)historyNote.hidden=available;
+    const value=typeof previous?.text==="string"?previous.text.trim():"";
+    excerpt.textContent=value.length>180?value.slice(0,180)+"…":value||"Earlier chapter draft";
+  }
   function refreshStudio(){
-    update();if(historyNote)historyNote.hidden=!get("restoreDraft")?.hidden;
+    update();refreshHistory();
     if(!chapterList||!chapterSelect)return;
     const options=Array.from(chapterSelect.options);
     const signature=JSON.stringify(options.map(o=>[o.value,o.text]));
@@ -57,10 +66,11 @@ function installStoryRadioUI(doc) {
     arrange();compact.addEventListener?.("change",arrange);
   }
   const readAlong=get("readAlong");if(readAlong){const reflect=()=>readAlong.setAttribute("aria-expanded",readAlong.getAttribute("aria-pressed")==="true"?"true":"false");new doc.defaultView.MutationObserver(reflect).observe(readAlong,{attributes:true,attributeFilter:["aria-pressed"]});reflect();}
-  text.addEventListener("input",update);
+  text.addEventListener("input",()=>{update();refreshHistory();});
+  const play=get("play");if(play){const reflect=()=>{const label=play.textContent.trim();play.dataset.srPlayState=label==="Pause"?"pause":label==="Cancel preparation"?"cancel":"play";};new doc.defaultView.MutationObserver(reflect).observe(play,{childList:true,subtree:true,characterData:true});reflect();}
   const observer=new doc.defaultView.MutationObserver(update);
   const chapters=get("editChapters");if(chapters)observer.observe(chapters,{childList:true,subtree:true});
-  const restore=get("restoreDraft");if(restore)restore.addEventListener("click",()=>doc.defaultView.queueMicrotask(update));
+  const restore=get("restoreDraft");if(restore)restore.addEventListener("click",()=>doc.defaultView.queueMicrotask(refreshStudio));
   update();
   return {routes,update};
 }
