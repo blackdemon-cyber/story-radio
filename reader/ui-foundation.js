@@ -50,6 +50,13 @@ function installStoryRadioUI(doc) {
   if(chapterSelect)new doc.defaultView.MutationObserver(refreshStudio).observe(chapterSelect,{childList:true,subtree:true,characterData:true});
   if(get("restoreDraft"))new doc.defaultView.MutationObserver(refreshStudio).observe(get("restoreDraft"),{attributes:true,attributeFilter:["hidden"]});
   refreshStudio();
+  const layout=studio?.querySelector(".sr-studio-layout"),left=layout?.querySelector(".sr-studio-left"),editor=layout?.querySelector(".sr-studio-editor");
+  if(layout&&left&&editor){
+    const compact=doc.defaultView.matchMedia("(max-width:55.99rem)");
+    const arrange=()=>{const first=compact.matches?editor:left;if(layout.firstElementChild===first)return;const active=doc.activeElement;layout.prepend(first);if(active&&layout.contains(active)&&doc.activeElement!==active)active.focus({preventScroll:true});};
+    arrange();compact.addEventListener?.("change",arrange);
+  }
+  const readAlong=get("readAlong");if(readAlong){const reflect=()=>readAlong.setAttribute("aria-expanded",readAlong.getAttribute("aria-pressed")==="true"?"true":"false");new doc.defaultView.MutationObserver(reflect).observe(readAlong,{attributes:true,attributeFilter:["aria-pressed"]});reflect();}
   text.addEventListener("input",update);
   const observer=new doc.defaultView.MutationObserver(update);
   const chapters=get("editChapters");if(chapters)observer.observe(chapters,{childList:true,subtree:true});

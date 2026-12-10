@@ -53,13 +53,14 @@ function installStoryNavigation(doc){
 
   const announce=s=>{routeStatus.textContent=s;};
   function focus(el){if(el&&!el.hidden){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest",behavior:"auto"});}}
+  get("sr-skip-link").addEventListener("click",e=>{e.preventDefault();setMore(false);focus(heading);});
   function refreshVoice(){
     if(!ready||!book)return;
     const voice=book.narrator||"af_heart";
     get("sr-voice-current").textContent="Narrator for "+(book.title||"Untitled book")+": "+(names[voice]||"Installed Android voice");
     for(const button of doc.querySelectorAll("[data-sr-use-voice]")){
       const active=button.dataset.srUseVoice===voice;
-      button.setAttribute("aria-pressed",String(active));button.textContent=active?"Current narrator":"Use as narrator";button.disabled=active||opening;
+      button.setAttribute("aria-pressed",String(active));button.textContent=active?"Current narrator":"Use as narrator";const hadFocus=doc.activeElement===button;button.disabled=active||opening;if(hadFocus&&button.disabled)focus(button.closest("article")?.querySelector("[data-sr-voice-preview]"));
     }
   }
   function renderHomeShelf(){
@@ -221,6 +222,8 @@ function installStoryNavigation(doc){
       total++;
       const d=card.dataset;
       const match=srSearchBooks([{title:d.search}],query).length>0&&(!language||d.language===language)&&(!accent||d.accent===accent)&&(!gender||d.gender===gender)&&(!favourites||d.favourite==="true");
+      if(!match&&card.contains(doc.activeElement))focus(get("sr-voice-favourites").checked?get("sr-voice-favourites"):get("sr-voice-search"));
+      if(!match&&typeof activePreviewButton!=="undefined"&&activePreviewButton&&card.contains(activePreviewButton))stopPreview();
       card.hidden=!match;if(match)visible++;
     }
     get("sr-voice-count").textContent=visible+" of "+total+" installed "+(total===1?"voice":"voices");
@@ -242,7 +245,7 @@ function installStoryNavigation(doc){
       card.className="sr-voice-card";card.dataset.language=v.language||"";card.dataset.accent=v.accent||"";card.dataset.gender=v.gender||"";card.dataset.favourite=String(!!v.favourite);card.dataset.search=[label,languageName(v.language),v.accent,v.engine].filter(Boolean).join(" ");
       art.className="sr-voice-art";art.setAttribute("aria-hidden","true");
       for(const height of [14,28,19,38,23,12]){const bar=doc.createElement("span");bar.style.height=height+"px";art.append(bar);}
-      body.className="sr-voice-body";title.textContent=v.speaker||label;meta.textContent=[languageName(v.language),v.accent,v.gender,v.engine].filter(Boolean).join(" · ");actions.className="sr-route-actions";
+      body.className="sr-voice-body";title.id="sr-voice-name-"+cards.childElementCount;title.textContent=v.speaker||label;preview.setAttribute("aria-describedby",title.id);use.setAttribute("aria-describedby",title.id);meta.textContent=[languageName(v.language),v.accent,v.gender,v.engine].filter(Boolean).join(" · ");actions.className="sr-route-actions";
       preview.type=use.type=favourite.type="button";preview.textContent="Preview voice";preview.dataset.srVoicePreview=id;
       status.setAttribute("role","status");use.dataset.srUseVoice=id;use.textContent="Use as narrator";
       function showFavourite(active){card.dataset.favourite=String(active);favourite.setAttribute("aria-pressed",String(active));favourite.textContent=active?"★ Favourite":"☆ Favourite";favourite.setAttribute("aria-label",(active?"Remove ":"Add ")+title.textContent+(active?" from favourites":" to favourites"));}
