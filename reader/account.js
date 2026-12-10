@@ -2,33 +2,35 @@
 (function(){
 "use strict";
 function createAccountSession(createClient,config){
-  let client=null,user=null,expires=0,google=null;
+  let client=null,user=null,expires=0,google=null,login=null;
+  function verifiedIdentity(identity){return !!identity&&typeof identity.id==='string'&&!!identity.id&&typeof identity.email==='string'&&!!identity.email.trim()&&identity.is_anonymous!==true&&typeof identity.email_confirmed_at==='string'&&Number.isFinite(Date.parse(identity.email_confirmed_at));}
   function fresh(){return createClient(config.url,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}});}
   function active(){
     if(!client||!user||Date.now()>=expires){client=null;user=null;expires=0;return null;}
     return user;
   }
   async function signOut(){
-    const previous=client;client=null;user=null;expires=0;
+    const previous=client;client=null;user=null;expires=0;login=null;cancelGoogle();
     if(previous){try{const result=await previous.auth.signOut({scope:"local"});return !result.error;}catch{return false;}}
     return true;
   }
   async function signIn(email,password){
-    if(active())throw Error("Sign out before switching accounts.");
-    const candidate=fresh();
+    if(active()||login||google)throw Error("Sign out or cancel the current login first.");
+    const candidate=fresh(),attempt={candidate};login=attempt;
     try{
       const {data,error}=await candidate.auth.signInWithPassword({email,password});
       if(error||!data?.session)throw Error("Could not sign in. Check your credentials and email confirmation, then try again.");
       const expiry=Number(data.session.expires_at)*1000;
       if(!Number.isFinite(expiry)||expiry<=Date.now())throw Error("The session has expired. Sign in again.");
       const result=await candidate.auth.getUser();
-      if(result.error||!result.data?.user?.id)throw Error("Could not verify the account. Try again.");
+      if(result.error||!verifiedIdentity(result.data?.user))throw Error("Could not verify the account. Try again.");
+      if(login!==attempt||expiry<=Date.now())throw Error("The session has expired. Sign in again.");
       client=candidate;user={id:result.data.user.id,email:result.data.user.email||""};expires=expiry;
       return {...user};
-    }catch(e){try{await candidate.auth.signOut({scope:"local"});}catch{}throw e;}
+    }catch(e){try{await candidate.auth.signOut({scope:"local"});}catch{}throw e;}finally{if(login===attempt)login=null;}
   }
   async function startGoogle(redirectTo,openExternal){
-    if(active()||google)throw Error("Sign out or cancel the current login first.");
+    if(active()||google||login)throw Error("Sign out or cancel the current login first.");
     const candidate=fresh(),flow=createGoogleFlow({client:candidate,projectUrl:config.url,redirectTo,openExternal});
     const attempt={candidate,flow};google=attempt;
     try{await flow.start();}catch(e){if(google===attempt)google=null;throw e;}
@@ -42,6 +44,7 @@ function createAccountSession(createClient,config){
       exchanged=true;
       const expiry=Number(result.session.expires_at)*1000;
       if(!Number.isFinite(expiry)||expiry<=Date.now()||google!==attempt)throw Error("The session has expired. Sign in again.");
+      if(!verifiedIdentity(result.user))throw Error("Could not verify the account. Try again.");
       client=attempt.candidate;user={id:result.user.id,email:result.user.email||""};expires=expiry;
       return {...user};
     }catch(e){
@@ -51,19 +54,27 @@ function createAccountSession(createClient,config){
     }finally{if(google===attempt)google=null;}
   }
   function requireSession(){const identity=active();if(!identity)throw Error("Sign in again to manage your profile.");return {client,id:identity.id};}
-  async function profile(){
-    const {client:current,id}=requireSession();
-    const {data,error}=await current.from("story_radio_profiles").select("username").eq("user_id",id).maybeSingle();
+  function assertCurrent(snapshot){
+    const current=requireSession();
+    if(current.client!==snapshot.client||current.id!==snapshot.id)throw Error("Your account changed. Try again.");
+  }
+  async function profileFor(snapshot){
+    assertCurrent(snapshot);
+    const {data,error}=await snapshot.client.from("story_radio_profiles").select("username").eq("user_id",snapshot.id).maybeSingle();
+    assertCurrent(snapshot);
     if(error)throw Error("Could not load your private profile. Try again later.");
     return data?.username||"";
   }
+  async function profile(){return profileFor(requireSession());}
   async function saveUsername(value){
     if(!/^[a-z0-9_]{3,24}$/.test(value))throw Error("Use 3–24 lowercase letters, numbers or underscores.");
-    const existing=await profile();
-    const {client:current,id}=requireSession();
+    const snapshot=requireSession(),existing=await profileFor(snapshot);
+    assertCurrent(snapshot);
+    const {client:current,id}=snapshot;
     const {error}=await (existing
       ? current.from("story_radio_profiles").update({username:value}).eq("user_id",id)
       : current.from("story_radio_profiles").insert({user_id:id,username:value}));
+    assertCurrent(snapshot);
     if(error?.code==="23505")throw Error("That username is unavailable. Choose another.");
     if(error)throw Error("Could not save your username. Try again.");
     return value;
@@ -71,8 +82,20 @@ function createAccountSession(createClient,config){
   return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername,startGoogle,finishGoogle,cancelGoogle};
 }
 function accountErrorMessage(e){
-  const safeGoogleErrors=new Set(["Sign out or cancel the current login first.","Google sign-in was declined or failed.","No active Google sign-in.","No active Google sign-in. Start again.","Invalid Google authorization request.","Invalid authentication configuration.","Invalid authentication code.","Unexpected authentication callback.","An authentication request is already active."]);
-  return e instanceof Error&&(/^(Could not|Sign in again|Use 3|That username|Account support|The session|Sign out before)/.test(e.message)||safeGoogleErrors.has(e.message))?e.message:"Account request failed. Check your internet connection and try again.";
+  const safeErrors=new Set([
+    "Sign out or cancel the current login first.","Sign out before switching accounts.",
+    "Google sign-in was declined or failed.","No active Google sign-in.","No active Google sign-in. Start again.",
+    "Invalid Google authorization request.","Invalid authentication configuration.","Invalid authentication code.",
+    "Unexpected authentication callback.","An authentication request is already active.",
+    "Could not start Google sign-in.","Could not complete Google sign-in.","Could not verify Google account.","Could not open Google sign-in.",
+    "Could not sign in. Check your credentials and email confirmation, then try again.",
+    "The session has expired. Sign in again.","Could not verify the account. Try again.",
+    "Sign in again to manage your profile.","Your account changed. Try again.",
+    "Could not load your private profile. Try again later.","Use 3–24 lowercase letters, numbers or underscores.",
+    "That username is unavailable. Choose another.","Could not save your username. Try again.",
+    "Account support is missing from this build. Guest mode remains available."
+  ]);
+  return e instanceof Error&&safeErrors.has(e.message)?e.message:"Account request failed. Check your internet connection and try again.";
 }
 function install(doc){
   const get=id=>doc.getElementById(id),form=get("sr-account-login");
