@@ -37,7 +37,8 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await go('library');await visible('#books');await hidden('.hero');
    await page.locator('#newBook').click();await visible('#edit');await page.locator('#title').fill('Café story');await page.locator('#text').fill('First chapter text.');
    await waitSaved();
-   await visible('.sr-studio-page');await hidden('.views');assert.equal(await page.locator('#sr-studio-focus').evaluate(el=>el.parentElement.className),'sr-studio-editor-bar');assert.equal(await page.locator('.sr-studio-layout').evaluate(el=>el.firstElementChild.className),viewport.width<896?'sr-studio-editor':'sr-studio-left');await screenshot('writing-light');assert.equal(await page.locator('#sr-studio-chapters button').count(),1);
+   await visible('.sr-studio-page');await hidden('.views');assert.equal(await page.locator('#sr-studio-focus').evaluate(el=>el.parentElement.className),'sr-studio-editor-bar');assert.equal(await page.locator('.sr-studio-layout').evaluate(el=>el.firstElementChild.className),viewport.width<896?'sr-studio-editor':'sr-studio-left');if(viewport.width>=1200){const geometry=await page.evaluate(()=>{const el=document.querySelector('.sr-studio-layout'),r=el.getBoundingClientRect(),editor=el.querySelector('.sr-studio-editor').getBoundingClientRect();return {ratio:editor.width/r.width,top:r.top,nav:document.getElementById('sr-nav').getBoundingClientRect().bottom};});assert.ok(geometry.ratio>=.55,'manuscript should dominate desktop');assert.ok(geometry.top<180&&geometry.top-geometry.nav<40,'writing workspace should start near top');}
+   await screenshot('writing-light');assert.equal(await page.locator('#sr-studio-chapters button').count(),1);
    await page.locator('#sr-studio-goal').fill('10');await page.locator('#sr-studio-goal').press('Tab');assert.equal(await page.locator('#sr-studio-progress').getAttribute('max'),'10');assert.equal(await page.locator('#sr-studio-progress').getAttribute('value'),'3');
    await page.locator('#sr-studio-font').selectOption('mono');assert.equal(await page.locator('#text').getAttribute('data-editor-font'),'mono');
    await page.locator('#sr-studio-focus').click();await hidden('.sr-studio-left');await hidden('.sr-studio-right');await page.keyboard.press('Escape');await visible('.sr-studio-left');await visible('.sr-studio-right');
@@ -68,6 +69,19 @@ test('real reader navigation, local library and persistence on desktop, tablet a
    await page.reload();await page.waitForFunction(()=>window.srLibraryReady===true);assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'dark');assert.equal(await page.locator('body').getAttribute('data-sr-reduce-motion'),'');await go('voices');assert.equal(await page.getByRole('button',{name:'Remove George from favourites',exact:true}).getAttribute('aria-pressed'),'true');await go('settings');await page.emulateMedia({colorScheme:'light'});await page.locator('#sr-theme').selectOption('system');assert.equal(await page.locator('body').getAttribute('data-sr-theme'),'light');await go('library');
    assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'list');await page.locator('#sr-shelf-grid').click();assert.equal(await page.locator('#sr-shelf-cards').getAttribute('data-layout'),'grid');await page.locator('#books').selectOption({label:'Café story'});
    await page.locator('#sr-open-story-edit').click();await visible('#edit');assert.equal(await page.locator('#text').inputValue(),'First chapter text.');assert.equal(await page.locator('#voice').inputValue(),'bm_george');assert.equal(await page.locator('#text').getAttribute('data-editor-font'),'mono');assert.equal(await page.locator('#sr-studio-goal').inputValue(),'10');
+   if(screenshotDir&&viewport.width===1440){
+     await page.locator('#title').fill('The Lantern Archive');await page.locator('#heading').fill('Chapter 1: The Last Lantern');
+     await page.locator('#sr-studio-font').selectOption('sans');
+     await page.locator('#text').fill([
+      'The last lantern in the city burned above the eastern gate. Beneath it, Mara waited with a folded map and a letter that had travelled farther than she ever had.',
+      'The streets were quiet except for the distant sound of rain. A door opened across the square, and a stranger stepped into the light. He carried a small wooden box wrapped in blue cloth.',
+      '“You came,” Mara said. She had expected to wait until dawn. The stranger smiled, placed the box on the stone wall, and looked towards the river.',
+      'Inside the box was a key, no larger than her thumb. It was warm despite the cold evening. Along its edge, someone had carved the outline of a mountain and a single star.',
+      'Mara slipped the key into her pocket. Beyond the bridge, the old library stood dark and silent. For the first time in years, she wondered what might be waiting behind its locked doors.'
+     ].join('\n\n'));await waitSaved();
+     await page.locator('.sr-studio-chapter-options summary').click();await page.locator('#sr-studio-focus').focus();await page.evaluate(()=>window.scrollTo(0,0));
+     await page.screenshot({path:path.join(screenshotDir,'1440-writing-representative-light.png'),animations:'disabled'});
+   }
    await go('settings');await page.locator('#typeSize').selectOption('extra');assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).fontSize),'28px');await page.locator('#contrast').check();
    for(const route of ['home','library','write','listen','voices','settings']){
      await go(route);

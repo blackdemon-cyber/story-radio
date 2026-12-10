@@ -269,6 +269,7 @@ function installStoryNavigation(doc){
   back.addEventListener("click",()=>navigate(state.current(),{backward:true}));
   get("sr-home-new").addEventListener("click",startWriting);
   get("sr-home-import").addEventListener("click",openImport);
+  get("sr-studio-import").addEventListener("click",openImport);
   get("sr-discover-import").addEventListener("click",openImport);
   get("sr-open-story-listen").addEventListener("click",()=>openStory(get("books").value,"listen"));
   get("sr-open-story-edit").addEventListener("click",()=>openStory(get("books").value,"write"));
