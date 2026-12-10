@@ -2,16 +2,28 @@ name: Story Radio account policy checks
 on:
   workflow_call:
   pull_request:
-    paths: ['supabase/**', 'tests/sql/**', '.github/workflows/story-radio-account-checks.yml']
+    paths: ['supabase/**', 'tests/sql/**', 'reader/account.js', 'reader/google-auth.js', 'tests/account*.test.cjs', 'tests/google-auth.test.cjs', '.github/workflows/story-radio-account-checks.yml']
   push:
     branches: [main, story-radio-ui-foundation, story-radio-security-review]
     paths:
       - 'supabase/**'
       - 'tests/sql/**'
+      - 'reader/account.js'
+      - 'reader/google-auth.js'
+      - 'tests/account*.test.cjs'
+      - 'tests/google-auth.test.cjs'
       - '.github/workflows/story-radio-account-checks.yml'
 permissions:
   contents: read
 jobs:
+  account-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: node --test tests/account.test.cjs tests/account-security.test.cjs tests/google-auth.test.cjs
   profile-policies:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
