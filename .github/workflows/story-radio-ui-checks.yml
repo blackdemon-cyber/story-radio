@@ -37,7 +37,16 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/sr-browser" --no-save --no-package-lock playwright@1.55.0
           "$RUNNER_TEMP/sr-browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Test navigation in Chromium at three screen sizes
+      - name: Test navigation and accessibility in Chromium at five screen sizes
         env:
           SR_PLAYWRIGHT: ${{ runner.temp }}/sr-browser/node_modules/playwright
+          SR_UI_SCREENSHOTS: ${{ runner.temp }}/sr-ui-screenshots
         run: node --test tests/navigation.browser.cjs
+      - name: Preserve synthetic UI visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-radio-ui-screenshots
+          path: ${{ runner.temp }}/sr-ui-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
