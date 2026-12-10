@@ -16,7 +16,7 @@ with archive('https://registry.npmjs.org/kokoro-js/-/kokoro-js-1.2.1.tgz') as sr
     assert original in code and b'export{Ef as KokoroTTS' in code
     code = code.replace(original, b'${new URL(e+".bin",import.meta.url).href}')
     (ROOT/'kokoro.js').write_bytes(code.replace(b'export{Ef as KokoroTTS', b'export{Wg as modelEnvironment,Ef as KokoroTTS'))
-    for voice in ('af_heart','am_michael','bf_emma','bm_george','af_bella','am_puck'):
+    for voice in ["af_heart","af_alloy","af_aoede","af_bella","af_jessica","af_kore","af_nicole","af_nova","af_river","af_sarah","af_sky","am_adam","am_echo","am_eric","am_fenrir","am_liam","am_michael","am_onyx","am_puck","am_santa","bf_alice","bf_emma","bf_isabella","bf_lily","bm_daniel","bm_fable","bm_george","bm_lewis"]:
         (ROOT/(voice+'.bin')).write_bytes(src.extractfile('package/voices/'+voice+'.bin').read())
     (ROOT/'Kokoro-LICENSE.txt').write_bytes(src.extractfile('package/LICENSE').read())
 with archive('https://registry.npmjs.org/@huggingface/transformers/-/transformers-3.5.1.tgz') as src:
@@ -31,6 +31,18 @@ for name in ('config.json','tokenizer.json','tokenizer_config.json','onnx/model_
     with urllib.request.urlopen(url,timeout=300) as reply, dest.open('wb') as out:
         shutil.copyfileobj(reply,out)
 assert (ROOT/'model/onnx/model_quantized.onnx').stat().st_size==92361116
+
+# Reviewed build baseline from CI run 48198905270. Reject upstream drift.
+import hashlib, json
+manifest = json.loads((ROOT.parent/'scripts/kokoro-sha256.json').read_text())
+for path, expected in manifest.items():
+    with (ROOT/path).open('rb') as stream:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024*1024), b''):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        raise ValueError('Kokoro asset integrity mismatch: '+path)
+print('Verified Kokoro files:', len(manifest))
 
 # Microsoft publishes runtime licence and third-party notices with its 1.22 distribution.
 import zipfile
