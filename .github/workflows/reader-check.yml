@@ -1,5 +1,8 @@
 name: Test chapter playback
 on:
+  workflow_call:
+  pull_request:
+    paths: ['reader/**', 'scripts/prepare.py', 'scripts/smoke.cjs', '.github/workflows/reader-check.yml']
   workflow_dispatch:
   push:
     paths: ['reader/**', 'scripts/prepare.py', 'scripts/smoke.cjs', '.github/workflows/reader-check.yml']

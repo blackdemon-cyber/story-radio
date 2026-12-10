@@ -10,7 +10,14 @@ concurrency:
   group: story-radio-packages
   cancel-in-progress: false
 jobs:
+  reader-tests:
+    uses: ./.github/workflows/story-radio-ui-checks.yml
+  account-tests:
+    uses: ./.github/workflows/story-radio-account-checks.yml
+  playback-tests:
+    uses: ./.github/workflows/reader-check.yml
   assets:
+    needs: [reader-tests, account-tests, playback-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,16 +42,21 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '21'}
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils xvfb
       - uses: actions/setup-node@v4
         with: {node-version: 24}
       - run: python3 scripts/desktop.py
         if: runner.os != 'Windows'
+        env: {RADIO_VERIFY: 1}
       - run: python scripts/desktop.py
         if: runner.os == 'Windows'
+      - name: Verify Windows reader and authentication bridge
+        if: runner.os == 'Windows'
+        run: java -cp 'build/lib/*' radio.Launcher --verify-reader
       - uses: actions/upload-artifact@v4
         with: {name: 'installer-${{ matrix.os }}', path: 'out/*', compression-level: 0}
   android:
+    if: github.ref == 'refs/heads/main'
     needs: assets
     runs-on: ubuntu-latest
     steps:
@@ -78,6 +90,7 @@ jobs:
         if: hashFiles('out/*.apk') != ''
         with: {name: installer-android, path: 'out/*.apk', compression-level: 0}
   release:
+    if: github.ref == 'refs/heads/main'
     needs: [desktop, android]
     runs-on: ubuntu-latest
     permissions: {contents: write}

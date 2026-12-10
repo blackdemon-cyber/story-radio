@@ -60,7 +60,7 @@ public final class Launcher {
                     x.getResponseHeaders().set("Cache-Control","no-store");
                     x.getResponseHeaders().set("Referrer-Policy","no-referrer");
                     x.getResponseHeaders().set("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'");
-                    if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host"))||!"GET".equals(x.getRequestMethod())||!"/auth-return".equals(x.getRequestURI().getRawPath())||x.getRequestURI().isAbsolute()){
+                    if(!"127.0.0.1:37941".equals(x.getRequestHeaders().getFirst("Host"))||!"GET".equals(x.getRequestMethod())||!"/auth-return".equals(x.getRequestURI().getRawPath())||x.getRequestURI().isAbsolute()||(x.getRequestHeaders().getFirst("Sec-Fetch-Dest")!=null&&!"document".equals(x.getRequestHeaders().getFirst("Sec-Fetch-Dest")))){
                         x.sendResponseHeaders(400,-1);return;
                     }
                     Map<String,String> q;
@@ -82,6 +82,16 @@ public final class Launcher {
                 try(InputStream in=Launcher.class.getResourceAsStream("/web"+path)){
                     if(in==null){x.sendResponseHeaders(404,-1);return;}
                     String type=path.endsWith(".html")?"text/html; charset=utf-8":path.matches(".*\\.m?js")?"text/javascript":path.endsWith(".wasm")?"application/wasm":path.endsWith(".json")?"application/json":path.endsWith(".css")?"text/css":path.endsWith(".txt")?"text/plain; charset=utf-8":"application/octet-stream";
+                    try(InputStream policy=Launcher.class.getResourceAsStream("/web/security-policy.txt")){
+                        if(policy==null){x.sendResponseHeaders(500,-1);return;}
+                        String csp=new String(policy.readAllBytes(),StandardCharsets.UTF_8).trim();
+                        if(csp.isEmpty()){x.sendResponseHeaders(500,-1);return;}
+                        x.getResponseHeaders().set("Content-Security-Policy",csp);
+                    }
+                    x.getResponseHeaders().set("X-Content-Type-Options","nosniff");
+                    x.getResponseHeaders().set("Referrer-Policy","no-referrer");
+                    x.getResponseHeaders().set("Cross-Origin-Opener-Policy","same-origin");
+                    x.getResponseHeaders().set("Cross-Origin-Embedder-Policy","require-corp");
                     x.getResponseHeaders().set("Content-Type",type);
                     x.sendResponseHeaders(200,0);in.transferTo(x.getResponseBody());
                 }
@@ -146,7 +156,7 @@ public final class Launcher {
         }
     }
     // Exercise the actual system webview and the same offline worker used by Play.
-    private static void verifyReader(Browser reader,Display display){
+    private static void verifyReader(Browser reader,Display display,boolean[] verified){
         long deadline=System.nanoTime()+180_000_000_000L;
         Runnable check=new Runnable(){
             public void run(){
@@ -158,9 +168,18 @@ public final class Launcher {
                         if (!window.radioVerification) {
                           window.radioVerification='testing playback';
                           (async()=>{
-                            if(typeof window.srWindowsAuthOpen!=='function'||window.srWindowsAuthOpen('https://example.invalid/')!==false)
-                               throw Error('Desktop authentication bridge missing or unsafe');
-                             const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            if(!window.crossOriginIsolated || typeof SharedArrayBuffer!=='function')
+                              throw Error('Windows reader lacks isolation for threaded narration');
+                            const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+                            for(let i=0;i<50 && document.getElementById('sr-account-google')?.disabled;i++)await sleep(100);
+                            if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function')
+                              throw Error('Native authentication functions unavailable');
+                            if(document.getElementById('sr-account-google')?.disabled!==false)throw Error('Sign-in button disabled');
+                            if(window.srWindowsAuthOpen('https://example.invalid/')!==false)throw Error('Invalid URL accepted');
+                            if(window.srWindowsAuthCancel()!==true)throw Error('Native cancellation failed');
+                            const pdf=await buildStoryExport({title:'Security fixture',chapters:[{title:'Test',text:'Offline PDF verification.'}]},'pdf');
+                            const imported=await importPdf(pdf.bytes);
+                            if(!imported.chapters.some(c=>c.text.includes('Offline PDF verification.')))throw Error('PDF round trip failed under security policy');
                             async function verifyMedia(getMedia){
                               for(let i=0;i<500;i++){
                                 const media=getMedia();
@@ -183,7 +202,7 @@ public final class Launcher {
                         }
                         """);
                 }catch(RuntimeException e){System.err.println(e);}
-                if("passed".equals(state)){System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
+                if("passed".equals(state)){verified[0]=true;System.out.println("Verified offline speech inside the desktop window.");reader.getShell().close();return;}
                 if(System.nanoTime()>deadline || (state!=null && state.startsWith("error")))throw new IllegalStateException("Desktop narration check: "+state);
                 display.timerExec(500,this);
             }
@@ -233,10 +252,24 @@ public final class Launcher {
                     return true;
                 }
             };
+            new BrowserFunction(reader,"srWindowsAuthCancel"){
+                @Override public Object function(Object[] args){
+                    if(!reader.getUrl().startsWith(BASE)||args.length!=0)return false;
+                    authDeadline.set(0);return true;
+                }
+            };
+            reader.addProgressListener(new ProgressAdapter(){
+                @Override public void completed(ProgressEvent event){
+                    if(reader.getUrl().startsWith(BASE))
+                        reader.execute("window.dispatchEvent(new Event('sr-windows-bridge-ready'));");
+                }
+            });
             if(!reader.setUrl(BASE))throw new IllegalStateException("Could not open the local reader.");
-            if(verify)verifyReader(reader,display);
+            boolean[] verified={false};
+            if(verify)verifyReader(reader,display,verified);
             while(!shell.isDisposed())if(!display.readAndDispatch())display.sleep();
-        }catch(java.net.BindException e){message(shell,"Close the other Story Radio window or launcher and open the app again.",SWT.OK);}
+            if(verify&&!verified[0])throw new IllegalStateException("Desktop verification did not finish.");
+        }catch(java.net.BindException e){if(verify)throw new IllegalStateException(e);message(shell,"Close the other Story Radio window or launcher and open the app again.",SWT.OK);}
         catch(Exception | SWTError e){if(verify)throw new IllegalStateException(e);message(shell,"Story Radio could not open its reader. "+e.getMessage(),SWT.OK);}
         finally{if(server!=null)server.stop(0);display.dispose();}
     }

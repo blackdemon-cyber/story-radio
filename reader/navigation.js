@@ -109,5 +109,8 @@ function installStoryNavigation(doc){
   if(doc.defaultView.srLibraryReady)initialise();else render(false);
   return {navigate,state};
 }
-if(typeof document!=="undefined")installStoryNavigation(document);
+if(typeof document!=="undefined"){
+  if(["appassets.androidplatform.net","127.0.0.1"].includes(location.hostname) && location.port!=="8000"){for(const link of document.querySelectorAll(".report-links a"))link.removeAttribute("target");}
+  installStoryNavigation(document);
+}
 if(typeof module!=="undefined")module.exports={SR_ROUTES,srRouteVisible,srSearchBooks,createStoryNavigation};

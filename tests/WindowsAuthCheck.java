@@ -36,6 +36,11 @@ public final class WindowsAuthCheck {
             deadline.set(System.currentTimeMillis()+60000);
             check(request(http,"/auth-return?code=a&code=b").statusCode()==400,"duplicate code accepted");
             check(request(http,"/auth-return?code=a&access_token=bad").statusCode()==400,"token in URL accepted");
+            var subresource=HttpRequest.newBuilder(URI.create("http://127.0.0.1:37941/auth-return?code=fixture")).header("Sec-Fetch-Dest","image").GET().build();
+            check(http.send(subresource,HttpResponse.BodyHandlers.ofString()).statusCode()==400,"subresource callback accepted");
+            var post=HttpRequest.newBuilder(URI.create("http://127.0.0.1:37941/auth-return?code=fixture")).POST(HttpRequest.BodyPublishers.noBody()).build();
+            check(http.send(post,HttpResponse.BodyHandlers.ofString()).statusCode()==400,"POST callback accepted");
+            check(deadline.get()>System.currentTimeMillis(),"invalid callback consumed active attempt");
             check(returned.get()==null,"invalid callback delivered");
             var response=request(http,"/auth-return?code=fixture");
             check(response.statusCode()==200,"valid callback rejected");

@@ -160,6 +160,15 @@ function lastStory(){
     return {book:book.id,chapter:chapter.id,title:book.title,heading:chapter.title,colour:book.colour,image:book.image,empty:!chapter.text.trim()};
   return lastPlayed;
 }
+// Only bounded, complete raster data URLs may be used for local covers.
+function validStoryCover(value){
+  if(typeof value!=='string'||value.length>8*1024*1024)return false;
+  const match=/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value);
+  if(!match||match[0]!==value||match[1].length%4!==0)return false;
+  // Reject invalid padding and empty payloads without decoding into a second buffer.
+  const padding=match[1].endsWith('==')?2:match[1].endsWith('=')?1:0;
+  return match[1].length-padding>=2;
+}
 function cover(){
   if(lastPlayed?.book===book.id){
     Object.assign(lastPlayed,{title:book.title,colour:book.colour,image:book.image});
@@ -172,7 +181,7 @@ function cover(){
   $('resume').setAttribute('aria-label',story.empty?'Write your first lines':'Resume '+story.heading+' at '+clock(seconds)+', '+story.title+', '+Math.floor(seconds/60)+' minutes '+seconds%60+' seconds');
   $('cover').textContent=story.title;
   $('cover').style.backgroundColor=story.colour;
-  $('cover').style.backgroundImage=story.image?'url('+story.image+')':'';
+  $('cover').style.backgroundImage=validStoryCover(story.image)?'url("'+story.image+'")':'';
   $('cover').style.backgroundSize='cover';
 }
 function rememberPlaying(){
@@ -324,8 +333,21 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
   }
   editingSession=true;refreshDraft();
   const shift=next.length-old.length;
-  chapter.ranges=(chapter.ranges||[]).flatMap(r=>r.end<=start?[r]:r.start>=old.length-tail?[{...r,start:r.start+shift,end:r.end+shift}]:[]);
-  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();};
+  const end=old.length-tail;
+  chapter.ranges=(chapter.ranges||[]).flatMap(r=>{
+    if(r.end<=start)return [r];
+    if(r.start>=end)return [{...r,start:r.start+shift,end:r.end+shift}];
+    // An edit within one line inherits that speaker. Across speakers only
+    // keep the original, untouched portions on either side of the edit.
+    if(r.start<=start && end<=r.end){
+      return r.end+shift>r.start?[{...r,end:r.end+shift}]:[];
+    }
+    if(r.start<start)return [{...r,end:start}];
+    if(r.end>end)return [{...r,start:end+shift,end:r.end+shift}];
+    return [];
+  });
+  if(!next.trim() || (old && removed===old.length))localWrite('time-'+chapter.id,0);
+  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();saveText();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -356,13 +378,36 @@ function wave(parts,hz){
   tag(0,'RIFF');v.setUint32(4,36+bytes,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,hz,true);v.setUint32(28,hz*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,bytes,true);return new Blob([buf,...parts],{type:'audio/wav'});
 }
 function spokenGroups(){
-  return castUnits(chapter.text,$('voice').value,book.cast||[],chapter.ranges).map(([line,pause,voice])=>[line,pause,effectiveVoice(voice)]);
+  const groups=[],ranges=chapter.ranges||[],narrator=$('voice').value;
+  let start=0,firstRange=0;
+  function append(end){
+    const local=[];
+    while(firstRange<ranges.length && ranges[firstRange].end<=start)firstRange++;
+    for(let i=firstRange;i<ranges.length && ranges[i].start<end;i++){
+      const r=ranges[i];
+      local.push({...r,start:Math.max(start,r.start)-start,end:Math.min(end,r.end)-start});
+    }
+    for(const [line,pause,voice] of castUnits(chapter.text.slice(start,end),narrator,book.cast||[],local)){
+      groups.push([line,pause,effectiveVoice(voice)]);
+    }
+  }
+  // Split before casting so a break can follow dialogue or fall inside a range.
+  for(const match of chapter.text.matchAll(/^[ \t]*(?:\*{3,}|-{3,}|_{3,}|\* +\* +\*)[ \t]*\r?$/gm)){
+    append(match.index);
+    if(groups.length)groups[groups.length-1][1]=1.5;
+    start=match.index+match[0].length;
+  }
+  append(chapter.text.length);
+  return groups;
 }
 async function recordingHash(groups,allowDevice=false){
     // Engine-owned speaker settings can change without exposing a voice ID.
     if(!allowDevice && groups.some(group=>group[2].startsWith('android:')))return null;
     const signature=JSON.stringify(groups);
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature))),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function usableRecording(audio){
+  return audio instanceof Blob && audio.size>44;
 }
 async function checkReady(){
   if(!chapter||generating||url||!chapter.text.trim())return;
@@ -375,12 +420,10 @@ async function checkReady(){
       if(entry?.signature===signature){status('Ready to play');return;}
     }
     const store=db.transaction('recordings').objectStore('recordings');
-    let cached=await result(store.get('hash'));
-    if(token!==probe)return;
-    if(!cached)cached=(await result(db.transaction('recordings').objectStore('recordings').get('recent')))?.hash;
-    if(!cached||token!==probe)return;
+    const recent=await result(store.get('recent'));
+    if(token!==probe || !recent?.hash || !usableRecording(recent.audio))return;
     const hash=await recordingHash(spokenGroups());
-    if(token===probe && cached===hash)status('Ready to play');
+    if(token===probe && recent.hash===hash)status('Ready to play');
   }catch{}
 }
 // Keep a small session-only cache of bundled speech. Paragraph pauses are
@@ -445,7 +488,7 @@ async function read(){
       if(offlineAndroid&&localRead('keep-'+id,false)){recording=await getDownload(id,signature);alreadyKept=!!recording;}
       if(!recording && hash){
         const recent=await result(db.transaction('recordings').objectStore('recordings').get('recent'));
-        if(recent?.hash===hash)recording=recent.audio;
+        if(recent?.hash===hash && usableRecording(recent.audio))recording=recent.audio;
       }
     }catch{}
     if(ticket!==sequence)return;
@@ -488,9 +531,12 @@ async function read(){
     worker?.terminate();worker=null;
     parts.length=0;
     if(hash && !(offlineAndroid && localRead('keep-'+id,false)) && recording.size<=16*1024*1024){
-      const tx=db.transaction('recordings','readwrite');
-      tx.objectStore('recordings').put({hash,audio:recording},'recent');tx.objectStore('recordings').put(hash,'hash');
-      tx.onerror=event=>event.preventDefault();
+      // The optional cache must never prevent playback if storage is full.
+      try{
+        const store=db.transaction('recordings','readwrite').objectStore('recordings');
+        store.put({hash,audio:recording},'recent');
+        store.delete('hash');
+      }catch{/* The generated recording remains available for playback. */}
     }
     }
     if(offlineAndroid){
@@ -553,7 +599,7 @@ function assignVoice(start,end,name){
     return [r.start<start?{...r,end:start}:null,r.end>end?{...r,start:end}:null].filter(Boolean);
   });
   ranges.push({start,end,name});chapter.ranges=ranges.sort((a,b)=>a.start-b.start);
-  localWrite('time-'+chapter.id,0);saveText();showResume();cover();
+  saveText();showResume();cover();
   clearUndo();
 }
 function drawCast(){

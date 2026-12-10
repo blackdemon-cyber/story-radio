@@ -1,12 +1,17 @@
 name: Verify Windows authentication adapter
 on:
   push:
-    branches: [story-radio-ui-foundation]
+    branches: [main, story-radio-ui-foundation, story-radio-security-review]
     paths:
+      - 'reader/**'
+      - 'scripts/desktop.py'
+      - 'scripts/prepare.py'
       - 'launcher/desktop/**'
       - 'launcher/shared/**'
       - 'tests/WindowsAuthCheck.java'
       - '.github/workflows/windows-auth-check.yml'
+  pull_request:
+    paths: ['reader/**', 'launcher/desktop/**', 'launcher/shared/**', 'tests/WindowsAuthCheck.java', 'scripts/desktop.py', '.github/workflows/windows-auth-check.yml']
   workflow_dispatch:
 permissions:
   contents: read
