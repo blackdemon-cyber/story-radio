@@ -4,7 +4,7 @@ function fixture({denied=false,profileError=false,logoutError=false}={}){
   const calls=[];let row=null,created=0;
   const auth={
     async signInWithPassword(args){calls.push(["login",args.email]);return denied?{error:{}}:{data:{session:{expires_at:Math.floor(Date.now()/1000)+3600}}};},
-    async getUser(){calls.push(["verify"]);return {data:{user:{id:"user-a",email:"a@example.test"}}};},
+    async getUser(){calls.push(["verify"]);return {data:{user:{id:"user-a",email:"a@example.test",email_confirmed_at:"2026-12-01T00:00:00Z",is_anonymous:false}}};},
     async signOut(args){calls.push(["logout",args]);return {error:logoutError?{}:null};}
   };
   function from(table){assert.equal(table,"story_radio_profiles");return {
@@ -30,7 +30,7 @@ function googleFixture({expired=false,verifyFailure=false,exchangeFailure=false,
   const auth={
     async signInWithOAuth({options}){const u=new URL(project+"/auth/v1/authorize");u.search=new URLSearchParams({provider:"google",redirect_to:options.redirectTo,code_challenge_method:"s256",code_challenge:"A".repeat(43)});return {data:{url:u.href}};},
     async exchangeCodeForSession(){exchanges++;if(hold)await gate;return exchangeFailure?{error:{}}:{data:{session:{expires_at:Math.floor(Date.now()/1000)+(expired?-60:3600)}}};},
-    async getUser(){return verifyFailure?{error:{}}:{data:{user:{id:"google-user",email:"google@example.test"}}};},
+    async getUser(){return verifyFailure?{error:{}}:{data:{user:{id:"google-user",email:"google@example.test",email_confirmed_at:"2026-12-01T00:00:00Z",is_anonymous:false}}};},
     async signOut(args){assert.equal(args.scope,"local");logouts++;return {};}
   };
   const session=createAccountSession(()=>({auth}),{url:project,publishableKey:"fixture"});
@@ -52,7 +52,7 @@ test("reader queues early Google callback until browser launch resolves",async()
   const auth={
     async signInWithOAuth(){return {data:{url:project+"/auth/v1/authorize?"+new URLSearchParams({provider:"google",redirect_to:target,code_challenge_method:"s256",code_challenge:"A".repeat(43)})}};},
     async exchangeCodeForSession(){exchanges++;return {data:{session:{expires_at:Math.floor(Date.now()/1000)+3600}}};},
-    async getUser(){return {data:{user:{id:"fixture",email:"fixture@example.test"}}};},
+    async getUser(){return {data:{user:{id:"fixture",email:"fixture@example.test",email_confirmed_at:"2026-12-01T00:00:00Z",is_anonymous:false}}};},
     async signOut(){return {};}
   };
   const doc={getElementById:get,querySelectorAll:()=>[],addEventListener(){},defaultView:{addEventListener:(name,fn)=>events.set(name,fn),setInterval(){}}};
