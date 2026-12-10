@@ -1,5 +1,5 @@
 /* Routes reuse the existing local reader and IndexedDB library. */
-const SR_ROUTES=Object.freeze({home:"Home",library:"Library",discover:"Discover",write:"Writing Studio",listen:"Listen",voices:"Voice Library",settings:"Settings",account:"Account",help:"Help"});
+const SR_ROUTES=Object.freeze({home:"Home",library:"Library",discover:"Discover",write:"Writing Studio",listen:"Audiobook Player",voices:"Voice Studio",settings:"Settings",account:"Account",help:"Help"});
 function srRouteVisible(screen,route){return String(screen||"").split(/\s+/).includes(route);}
 function srSearchBooks(rows,query){
   const normal=s=>String(s||"").normalize("NFKD").replace(/\p{M}/gu,"").toLocaleLowerCase();
@@ -245,7 +245,7 @@ function installStoryNavigation(doc){
       card.className="sr-voice-card";card.dataset.language=v.language||"";card.dataset.accent=v.accent||"";card.dataset.gender=v.gender||"";card.dataset.favourite=String(!!v.favourite);card.dataset.search=[label,languageName(v.language),v.accent,v.engine].filter(Boolean).join(" ");
       art.className="sr-voice-art";art.setAttribute("aria-hidden","true");
       for(const height of [14,28,19,38,23,12]){const bar=doc.createElement("span");bar.style.height=height+"px";art.append(bar);}
-      body.className="sr-voice-body";title.id="sr-voice-name-"+cards.childElementCount;title.textContent=v.speaker||label;preview.setAttribute("aria-describedby",title.id);use.setAttribute("aria-describedby",title.id);meta.textContent=[languageName(v.language),v.accent,v.gender,v.engine].filter(Boolean).join(" · ");actions.className="sr-route-actions";
+      body.className="sr-voice-body";title.id="sr-voice-name-"+cards.childElementCount;title.textContent=v.speaker||label;preview.setAttribute("aria-describedby",title.id);use.setAttribute("aria-describedby",title.id);meta.textContent=[languageName(v.language),v.gender,v.engine==="kokoro"?"Kokoro":v.engine].filter(Boolean).join(" · ");actions.className="sr-route-actions";
       preview.type=use.type=favourite.type="button";preview.textContent="Preview voice";preview.dataset.srVoicePreview=id;
       status.setAttribute("role","status");use.dataset.srUseVoice=id;use.textContent="Use as narrator";
       function showFavourite(active){card.dataset.favourite=String(active);favourite.setAttribute("aria-pressed",String(active));favourite.textContent=active?"★ Favourite":"☆ Favourite";favourite.setAttribute("aria-label",(active?"Remove ":"Add ")+title.textContent+(active?" from favourites":" to favourites"));}
