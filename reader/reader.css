@@ -32,7 +32,7 @@ textarea{min-height:13em;resize:vertical}.cast-row{margin:.5em 0}.cast-row selec
 @media(max-width:24rem){.transport{grid-template-columns:1fr 1fr}.transport #play{grid-column:1/-1;grid-row:1}.mix{grid-template-columns:1fr;gap:0}}
 
 /* Story Radio UI foundation — Figma palette and adaptive shortcuts. Existing contrast mode retains priority. */
-:root{--sr-color-background:#F8F4FA;--sr-color-surface:#FFFFFF;--sr-color-text:#292338;--sr-color-muted:#6F657D;--sr-color-primary:#675296;--sr-color-on-primary:#FFFFFF;--sr-color-secondary:#E8DFF5;--sr-color-on-secondary:#473560;--sr-color-border:#E6DFEA;--sr-color-success:#DDE9DF;--sr-color-error:#F1E1E6;--sr-color-warning:#F3E9D6;--sr-radius12:12px;--sr-radius16:16px;--paper:var(--sr-color-background);--card:var(--sr-color-surface);--ink:var(--sr-color-text);--muted:var(--sr-color-muted);--accent:var(--sr-color-primary);--wash:var(--sr-color-secondary);--line:#A498B5;--soft:#F0EAF5;font-family:Inter,system-ui,sans-serif}
+:root{--sr-color-background:#FCFAFF;--sr-color-surface:#FFFFFF;--sr-color-text:#241B36;--sr-color-muted:#5C506E;--sr-color-primary:#6440AD;--sr-color-on-primary:#FFFFFF;--sr-color-secondary:#EAE0FA;--sr-color-on-secondary:#241B36;--sr-color-border:#C7B7DF;--sr-color-success:#DDE9DF;--sr-color-error:#F1E1E6;--sr-color-warning:#F3E9D6;--sr-radius12:12px;--sr-radius16:16px;--paper:var(--sr-color-background);--card:var(--sr-color-surface);--ink:var(--sr-color-text);--muted:var(--sr-color-muted);--accent:var(--sr-color-primary);--wash:var(--sr-color-secondary);--line:var(--sr-color-border);--soft:#F4EEFC;font-family:Inter,system-ui,sans-serif}
 .mast h1,.hero h2{font-family:Inter,system-ui,sans-serif}.panel,section.hero,#unsaved{border-radius:var(--sr-radius16)}button,input,select,textarea{border-radius:var(--sr-radius12)}
 .sr-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:0 0 1rem;padding:.6rem;background:var(--wash);border:1px solid var(--line);border-radius:var(--sr-radius16)}.sr-nav-title{grid-column:1/-1;font-size:.8em;color:var(--muted);font-weight:650}.sr-nav button{width:100%;min-width:0;min-height:48px;font-weight:600;white-space:normal}.sr-nav button:focus-visible{outline:3px solid #156baa;outline-offset:2px}
 #sr-word-count{display:block;margin:.35rem 0 .65rem;color:var(--muted);font-variant-numeric:tabular-nums}.large-type .sr-nav,.extra-type .sr-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -78,9 +78,9 @@ textarea{min-height:13em;resize:vertical}.cast-row{margin:.5em 0}.cast-row selec
 .sr-credit-card p{color:var(--muted);font-size:.9em}
 .sr-credit-card a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 @media(min-width:56rem){
- :root{font-family:"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;--paper:#f2edf9;--card:#fff;--ink:#241b36;--muted:#5c506e;--accent:#6440ad;--wash:#e5d9fa;--soft:#f3ecfc;--line:#c7b7df}
+ :root{font-family:"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;--paper:var(--sr-color-background);--card:var(--sr-color-surface);--ink:var(--sr-color-text);--muted:var(--sr-color-muted);--accent:var(--sr-color-primary);--wash:var(--sr-color-secondary);--soft:#f4eefc;--line:var(--sr-color-border)}
  body{max-width:106rem;padding-inline:clamp(1.5rem,3.4vw,3.5rem);font-size:1.0625rem;line-height:1.6}
- body:not(.contrast){background:linear-gradient(135deg,#f7f3fc 0%,#eee5fa 100%);background-attachment:fixed}
+ body:not(.contrast){background:linear-gradient(135deg,#ffffff 0%,var(--paper) 55%,var(--soft) 100%);background-attachment:fixed}
  .mast{padding:1.8rem 0 1.9rem;border-bottom:1px solid var(--line);margin-bottom:2rem}
  .mast h1{font:700 2.1rem/1.2 Georgia,"Times New Roman",serif;letter-spacing:-.045em}
  #sr-main{display:grid;grid-template-columns:minmax(12.5rem,15.5rem) minmax(0,1fr);grid-template-rows:auto;gap:clamp(1.5rem,3vw,3rem);align-items:start}
@@ -168,7 +168,7 @@ body[data-sr-theme="dark"]:not(.contrast) .sr-nav [aria-current="page"]{backgrou
 }
 
 /* Shared approved palette on every screen size; explicit contrast overrides remain on body. */
-:root{--paper:#f2edf9;--card:#fff;--ink:#241b36;--muted:#5c506e;--accent:#6440ad;--wash:#e5d9fa;--soft:#f3ecfc;--line:#c7b7df}
+:root{--paper:var(--sr-color-background);--card:var(--sr-color-surface);--ink:var(--sr-color-text);--muted:var(--sr-color-muted);--accent:var(--sr-color-primary);--wash:var(--sr-color-secondary);--soft:#f4eefc;--line:var(--sr-color-border)}
 body:not(.contrast) :is(#resume,#play,#newBook,#sr-home-new,#sr-import-confirm,#sr-export-text,#add-character){background:var(--accent);border-color:var(--accent);color:white}
 body[data-sr-theme="dark"]:not(.contrast) :is(#resume,#play,#newBook,#sr-home-new,#sr-import-confirm,#sr-export-text,#add-character){color:#18131f}
 
