@@ -90,6 +90,8 @@ public final class Launcher {
                     }
                     x.getResponseHeaders().set("X-Content-Type-Options","nosniff");
                     x.getResponseHeaders().set("Referrer-Policy","no-referrer");
+                    x.getResponseHeaders().set("Cross-Origin-Opener-Policy","same-origin");
+                    x.getResponseHeaders().set("Cross-Origin-Embedder-Policy","require-corp");
                     x.getResponseHeaders().set("Content-Type",type);
                     x.sendResponseHeaders(200,0);in.transferTo(x.getResponseBody());
                 }
@@ -169,6 +171,8 @@ public final class Launcher {
                         if (!window.radioVerification) {
                           window.radioVerification='testing playback';
                           (async()=>{
+                            if(!window.crossOriginIsolated || typeof SharedArrayBuffer!=='function')
+                              throw Error('Windows reader lacks isolation for threaded narration');
                             if(typeof window.srWindowsAuthOpen!=='function'||typeof window.srWindowsAuthCancel!=='function'||document.getElementById('sr-account-google')?.disabled!==false||window.srWindowsAuthOpen('https://example.invalid/')!==false||window.srWindowsAuthCancel()!==true)
                                throw Error('Desktop authentication bridge missing or unsafe');
                              const sleep=ms=>new Promise(r=>setTimeout(r,ms));
