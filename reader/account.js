@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 function createAccountSession(createClient,config){
-  let client=null,user=null,expires=0,google=null,login=null;
+  let client=null,user=null,expires=0,google=null,login=null,recovery=null;
   function verifiedIdentity(identity){return !!identity&&typeof identity.id==='string'&&!!identity.id&&typeof identity.email==='string'&&!!identity.email.trim()&&identity.is_anonymous!==true&&typeof identity.email_confirmed_at==='string'&&Number.isFinite(Date.parse(identity.email_confirmed_at));}
   function fresh(){return createClient(config.url,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}});}
   function active(){
@@ -10,12 +10,12 @@ function createAccountSession(createClient,config){
     return user;
   }
   async function signOut(){
-    const previous=client;client=null;user=null;expires=0;login=null;cancelGoogle();
+    const previous=client;client=null;user=null;expires=0;login=null;cancelGoogle();cancelRecovery();
     if(previous){try{const result=await previous.auth.signOut({scope:"local"});return !result.error;}catch{return false;}}
     return true;
   }
   async function signIn(email,password){
-    if(active()||login||google)throw Error("Sign out or cancel the current login first.");
+    if(active()||login||google||recovery)throw Error("Sign out or cancel the current login first.");
     const candidate=fresh(),attempt={candidate};login=attempt;
     try{
       const {data,error}=await candidate.auth.signInWithPassword({email,password});
@@ -30,7 +30,7 @@ function createAccountSession(createClient,config){
     }catch(e){try{await candidate.auth.signOut({scope:"local"});}catch{}throw e;}finally{if(login===attempt)login=null;}
   }
   async function startGoogle(redirectTo,openExternal){
-    if(active()||google||login)throw Error("Sign out or cancel the current login first.");
+    if(active()||google||login||recovery)throw Error("Sign out or cancel the current login first.");
     const candidate=fresh(),flow=createGoogleFlow({client:candidate,projectUrl:config.url,redirectTo,openExternal});
     const attempt={candidate,flow};google=attempt;
     try{await flow.start();}catch(e){if(google===attempt)google=null;throw e;}
@@ -52,6 +52,49 @@ function createAccountSession(createClient,config){
       if(exchanged){try{await attempt.candidate.auth.signOut({scope:"local"});}catch{}}
       throw e;
     }finally{if(google===attempt)google=null;}
+  }
+  // Recovery is isolated from normal sign-in; a reset session is never promoted.
+  function cancelRecovery(){recovery=null;}
+  async function requestRecovery(email){
+    if(config.recoveryOtpEnabled!==true)throw Error("Account recovery is not enabled in this build.");
+    if(active()||login||google||recovery)throw Error("Sign out or cancel the current login first.");
+    const address=String(email).trim();
+    if(!address||address.length>254||!address.includes("@"))throw Error("Enter your account email address.");
+    const attempt={candidate:fresh(),address,deadline:0,busy:true};recovery=attempt;
+    // Do not disclose whether the email exists or expose provider error details.
+    try{await attempt.candidate.auth.resetPasswordForEmail(address);}catch{}
+    if(recovery!==attempt)throw Error("Account recovery was cancelled.");
+    attempt.deadline=Date.now()+10*60*1000;attempt.busy=false;
+  }
+  async function completeRecovery(token,password){
+    const attempt=recovery;
+    if(!attempt||attempt.busy||Date.now()>=attempt.deadline){
+      if(attempt&&!attempt.busy)cancelRecovery();
+      throw Error("Request a new recovery code.");
+    }
+    if(!/^[0-9]{6,10}$/.test(token)||typeof password!=="string"||password.length<12||password.length>128)throw Error("Enter the email code and a new password of 12–128 characters.");
+    attempt.busy=true;
+    const auth=attempt.candidate.auth;
+    let verifiedSession=false;
+    try{
+      const result=await auth.verifyOtp({email:attempt.address,token,type:"recovery"});
+      if(result.error||!result.data?.session)throw Error("Recovery failed. Request a new code and try again.");
+      verifiedSession=true;
+      const expiry=Number(result.data.session.expires_at)*1000;
+      const identity=await auth.getUser();
+      if(recovery!==attempt||Date.now()>=attempt.deadline||!Number.isFinite(expiry)||expiry<=Date.now()||identity.error||!verifiedIdentity(identity.data?.user)||identity.data.user.email.trim().toLowerCase()!==attempt.address.toLowerCase())throw Error("Recovery failed. Request a new code and try again.");
+      const changed=await auth.updateUser({password});
+      if(changed.error)throw Error("Recovery failed. Request a new code and try again.");
+      // Revoke refresh sessions where the service allows it; access tokens may remain valid until expiry.
+      let revoked=false;
+      try{const result=await auth.signOut({scope:"global"});revoked=!result.error;}catch{}
+      if(!revoked){try{await auth.signOut({scope:"local"});}catch{}}
+      verifiedSession=false;
+      return {revoked};
+    }finally{
+      if(verifiedSession){try{await auth.signOut({scope:"local"});}catch{}}
+      if(recovery===attempt)recovery=null;
+    }
   }
   function requireSession(){const identity=active();if(!identity)throw Error("Sign in again to manage your profile.");return {client,id:identity.id};}
   function assertCurrent(snapshot){
@@ -79,7 +122,7 @@ function createAccountSession(createClient,config){
     if(error)throw Error("Could not save your username. Try again.");
     return value;
   }
-  return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername,startGoogle,finishGoogle,cancelGoogle};
+  return {active:()=>{const a=active();return a?{...a}:null;},signIn,signOut,profile,saveUsername,startGoogle,finishGoogle,cancelGoogle,requestRecovery,completeRecovery,cancelRecovery};
 }
 function accountErrorMessage(e){
   const safeErrors=new Set([
@@ -93,6 +136,7 @@ function accountErrorMessage(e){
     "Sign in again to manage your profile.","Your account changed. Try again.",
     "Could not load your private profile. Try again later.","Use 3–24 lowercase letters, numbers or underscores.",
     "That username is unavailable. Choose another.","Could not save your username. Try again.",
+    "Account recovery is not enabled in this build.","Enter your account email address.","Account recovery was cancelled.","Request a new recovery code.","Enter the email code and a new password of 12–128 characters.","Recovery failed. Request a new code and try again.",
     "Account support is missing from this build. Guest mode remains available."
   ]);
   return e instanceof Error&&safeErrors.has(e.message)?e.message:"Account request failed. Check your internet connection and try again.";
@@ -103,19 +147,29 @@ function install(doc){
   const status=get("sr-account-status"),email=get("sr-account-email"),password=get("sr-account-password"),guest=get("sr-account-guest"),signed=get("sr-account-signed"),username=get("sr-account-username"),profileForm=get("sr-account-profile");
   let session=null,busy=false,waiting=false,deadline=0,starting=false,queuedReturn=null;
   const googleButton=get('sr-account-google'),cancelButton=get('sr-account-google-cancel');
-  const desktop=globalThis.StoryRadioDesktopAuth;
-  const windows=typeof globalThis.srWindowsAuthOpen==='function';
-  const supported=(!!desktop||windows)&&typeof createGoogleFlow==='function';
-  async function openExternal(url){if(desktop)return desktop.open(url);if(!windows||globalThis.srWindowsAuthOpen(url)!==true)throw Error('Could not open Google sign-in.');}
-  async function cancelExternal(){try{if(desktop?.cancel)await desktop.cancel();else if(windows&&typeof globalThis.srWindowsAuthCancel==="function")globalThis.srWindowsAuthCancel();}catch{/* Local cancellation remains effective. */}}
+  const recoveryPanel=get("sr-account-recovery"),recoveryRequest=get("sr-account-recovery-request"),recoveryComplete=get("sr-account-recovery-complete"),recoveryCancel=get("sr-account-recovery-cancel");
+  const recoveryEmail=get("sr-account-recovery-email"),recoveryCode=get("sr-account-recovery-code"),recoveryPassword=get("sr-account-recovery-password"),recoveryConfirm=get("sr-account-recovery-confirm");
+  const recoveryEnabled=typeof SR_SUPABASE_CONFIG!=="undefined"&&SR_SUPABASE_CONFIG.recoveryOtpEnabled===true;
+  let recoveryPending=false;
+  function desktopBridge(){const b=globalThis.StoryRadioDesktopAuth;return typeof b?.open==="function"&&typeof b?.cancel==="function"?b:null;}
+  function windowsReady(){return typeof globalThis.srWindowsAuthOpen==="function"&&typeof globalThis.srWindowsAuthCancel==="function";}
+  function supported(){return (!!desktopBridge()||windowsReady())&&typeof createGoogleFlow==="function";}
+  function refreshGoogleButton(){if(googleButton)googleButton.disabled=!supported()||busy||waiting||recoveryPending;}
+  doc.defaultView.addEventListener("sr-windows-bridge-ready",refreshGoogleButton);
+  async function openExternal(url){const desktop=desktopBridge();if(desktop)return desktop.open(url);if(!windowsReady()||globalThis.srWindowsAuthOpen(url)!==true)throw Error('Could not open Google sign-in.');}
+  async function cancelExternal(){try{const desktop=desktopBridge();if(desktop)await desktop.cancel();else if(windowsReady())globalThis.srWindowsAuthCancel();}catch{/* Local cancellation remains effective. */}}
   const tell=s=>{status.textContent=s;};
   function render(){
     const current=session?.active();guest.hidden=!!current;signed.hidden=!current;
     get("sr-account-identity").textContent=current?.email||"";
     for(const element of doc.querySelectorAll("[data-sr-account-control]"))element.disabled=busy||waiting;
-    if(googleButton)googleButton.disabled=!supported||busy||waiting;
+    refreshGoogleButton();
+    if(recoveryPanel)recoveryPanel.hidden=!recoveryEnabled||!!current||waiting;
+    if(recoveryRequest)recoveryRequest.hidden=recoveryPending;
+    if(recoveryComplete)recoveryComplete.hidden=!recoveryPending;
+    if(recoveryCancel)recoveryCancel.hidden=!recoveryPending;
     if(cancelButton){cancelButton.hidden=!waiting;cancelButton.disabled=busy;}
-    if(!current){username.value="";password.value="";}
+    if(!current)username.value="";
   }
   function getSession(){
     if(!session){
@@ -137,7 +191,7 @@ function install(doc){
     run(async()=>{await getSession().finishGoogle(url);tell("Signed in. Your stories are still local.");try{username.value=await session.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
   }
   googleButton?.addEventListener("click",async()=>{
-    if(!supported||waiting||busy)return;
+    if(!supported()||waiting||busy||recoveryPending)return;
     starting=true;queuedReturn=null;
     await run(async()=>{
       try{await getSession().startGoogle("http://127.0.0.1:37941/auth-return",openExternal);}
@@ -152,9 +206,23 @@ function install(doc){
   cancelButton?.addEventListener("click",()=>cancelPending("Google sign-in cancelled."));
   doc.defaultView.addEventListener("sr-google-return",event=>receiveGoogleReturn(event.detail));
   doc.addEventListener("sr-library-ready",render);
-  doc.defaultView.setInterval(()=>{if(waiting&&!busy&&Date.now()>=deadline){cancelPending("Google sign-in expired. Try again.");}},1000);
+  doc.defaultView.setInterval(()=>{refreshGoogleButton();if(waiting&&!busy&&Date.now()>=deadline){cancelPending("Google sign-in expired. Try again.");}},1000);
+  recoveryRequest?.addEventListener("submit",e=>{
+    e.preventDefault();if(!recoveryEnabled||busy||waiting||recoveryPending)return;
+    const address=recoveryEmail.value.trim();
+    run(async()=>{await getSession().requestRecovery(address);recoveryPending=true;tell("If the account can be recovered, an email code has been sent. Enter it here.");});
+  });
+  recoveryComplete?.addEventListener("submit",e=>{
+    e.preventDefault();if(!recoveryEnabled||busy||!recoveryPending)return;
+    const code=recoveryCode.value.trim(),secret=recoveryPassword.value,confirm=recoveryConfirm.value;
+    recoveryCode.value="";recoveryPassword.value="";recoveryConfirm.value="";
+    if(secret!==confirm){tell("The new passwords do not match.");return;}
+    if(!/^[0-9]{6,10}$/.test(code)||secret.length<12||secret.length>128){tell("Enter the email code and a new password of 12–128 characters.");return;}
+    run(async()=>{try{const result=await getSession().completeRecovery(code,secret);tell(result.revoked?"Password reset. Sign in with your new password.":"Password reset. Other sessions could not be revoked; sign in with your new password.");}finally{session?.cancelRecovery();recoveryPending=false;recoveryEmail.value="";}});
+  });
+  recoveryCancel?.addEventListener("click",()=>{if(busy)return;session?.cancelRecovery();recoveryPending=false;recoveryCode.value="";recoveryPassword.value="";recoveryConfirm.value="";recoveryEmail.value="";tell("Account recovery cancelled.");render();});
   form.addEventListener("submit",e=>{
-    e.preventDefault();if(busy||waiting)return;
+    e.preventDefault();if(busy||waiting||recoveryPending)return;
     const address=email.value.trim(),secret=password.value;password.value="";
     run(async()=>{tell("Signing in…");const s=getSession();await s.signIn(address,secret);email.value="";tell("Signed in. Your stories are still local.");try{username.value=await s.profile();}catch{tell("Signed in, but your profile could not be loaded. You can retry.");}});
   });
