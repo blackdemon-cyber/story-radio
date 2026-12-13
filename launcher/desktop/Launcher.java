@@ -142,14 +142,17 @@ public final class Launcher {
         };
         Runnable timeout=()->expired[0]=true;
         reader.addProgressListener(listener);
-        display.timerExec(30000,timeout);
+        display.timerExec(90000,timeout);
         try{
             shell.open();
-            if(!reader.setUrl("about:blank"))throw new IllegalStateException("Could not initialise the desktop browser.");
+            // A real inert HTML document avoids about:blank navigation being
+            // coalesced with WebView2's initial empty document.
+            if(!reader.setText("<html><head><title>Story Radio startup</title></head><body></body></html>",false))
+                throw new IllegalStateException("Could not initialise the desktop browser.");
             while(!shell.isDisposed()&&!loaded[0]&&!expired[0])
                 if(!display.readAndDispatch())display.sleep();
             if(shell.isDisposed())return false;
-            if(!loaded[0])throw new IllegalStateException("Desktop browser initialisation timed out.");
+            if(!loaded[0])throw new IllegalStateException("Desktop browser initialisation timed out waiting for the inert startup document ("+reader.getBrowserType()+").");
             return true;
         }finally{
             display.timerExec(-1,timeout);
