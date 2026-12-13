@@ -105,5 +105,21 @@ module.exports=async function checkCoreReader(browser){
         result(tx.objectStore('shelf').count('incoming')),libraryBusy()]);
     });
     assert.deepEqual(collision,['newer draft',0,0,false]);
+    // A second writer changes the current chapter after the editor loaded it.
+    await page.evaluate(async()=>{
+      const tx=db.transaction('texts','readwrite');
+      tx.objectStore('texts').put({text:'Newer saved manuscript',ranges:[]},chapter.id);
+      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject;});
+      $('text').value='My conflicting unsaved manuscript';
+      $('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+    });
+    await page.waitForFunction(()=>failures.get(chapter.id)?.conflict);
+    const protectedDraft=await page.evaluate(async()=>{
+      const stored=await result(db.transaction('texts').objectStore('texts').get(chapter.id));
+      return [stored.text,failures.get(chapter.id).content.text,$('unsaved').hidden,
+        $('unsavedList').querySelector('button').disabled,pendingLibrarySaves()];
+    });
+    assert.deepEqual(protectedDraft,['Newer saved manuscript','My conflicting unsaved manuscript',false,true,true]);
+
   }finally{await page.close();}
 };

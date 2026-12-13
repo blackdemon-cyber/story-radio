@@ -56,7 +56,7 @@ function reportWrite(tx,entry){
   };
   tx.oncomplete=()=>finish(true);tx.onabort=()=>finish(false);
 }
-const writes=new Map(), failures=new Map();
+const writes=new Map(), failures=new Map(), chapterBaselines=new Map(), activeChapterWrites=new Set();
 let editingSession=false;
 function displayFailures(){
   $('unsaved').hidden=!failures.size;
@@ -65,7 +65,9 @@ function displayFailures(){
     const row=document.createElement('div'),label=document.createElement('strong');
     const retry=document.createElement('button'),copy=document.createElement('button');
     label.textContent=entry.label+' ';retry.textContent='Retry save';copy.textContent='Copy unsaved chapter';
-    retry.onclick=()=>writeChapter(id,entry);
+    retry.disabled=!!entry.conflict;
+    retry.onclick=()=>{entry.attempts=0;writeChapter(id,entry);};
+    if(entry.conflict){label.textContent+=' — A newer stored draft exists. Copy your unsaved text before resolving the conflict. ';}
     copy.onclick=async()=>{
       try{await navigator.clipboard.writeText(entry.content.text);copy.textContent='Copied';}
       catch{const field=document.createElement('textarea');field.readOnly=true;field.value=entry.content.text;
@@ -74,27 +76,50 @@ function displayFailures(){
     row.append(label,retry,copy);list.append(row);
   }
 }
+// Serialize saves for each chapter and compare within the same storage transaction.
 function writeChapter(id,entry){
   ++writeNumber;
   writes.set(id,entry);
-  function failed(){
-    if(writes.get(id)!==entry)return;
-    failures.set(id,entry);displayFailures();$('save').textContent='Chapter save failed.';
+  if(activeChapterWrites.has(id))return;
+  activeChapterWrites.add(id);
+  let conflict=false;
+  function failed(error){
+    activeChapterWrites.delete(id);
+    const latest=writes.get(id);
+    if(!latest)return;
+    latest.conflict=conflict;
+    failures.set(id,latest);displayFailures();
+    $('save').textContent=conflict?'Save conflict — copy unsaved writing.':'Chapter save failed.';
+    if(!conflict && ['AbortError','UnknownError'].includes(error?.name) && (latest.attempts||0)<2){
+      latest.attempts=(latest.attempts||0)+1;
+      setTimeout(()=>{if(writes.get(id)===latest&&!activeChapterWrites.has(id))writeChapter(id,latest);},500*latest.attempts);
+    }
   }
   try{
-    const tx=db.transaction('texts','readwrite');
-    tx.objectStore('texts').put(entry.content,id);$('save').textContent='Saving…';
-    tx.onabort=failed;
+    const tx=db.transaction('texts','readwrite'), store=tx.objectStore('texts');
+    const read=store.get(id);
+    $('save').textContent='Saving…';
+    read.onsuccess=()=>{
+      if(JSON.stringify(read.result)!==chapterBaselines.get(id)){
+        conflict=true;tx.abort();return;
+      }
+      store.put(entry.content,id);
+    };
+    tx.onabort=()=>failed(tx.error);
     tx.oncomplete=()=>{
-      if(writes.get(id)!==entry)return;
-      writes.delete(id);if(failures.delete(id))displayFailures();
+      activeChapterWrites.delete(id);
+      chapterBaselines.set(id,JSON.stringify(entry.content));
+      if(failures.delete(id))displayFailures();
+      const latest=writes.get(id);
+      if(latest!==entry){if(latest)writeChapter(id,latest);return;}
+      writes.delete(id);
       $('save').textContent=savedMessage();
     };
-  }catch{failed();}
+  }catch(error){failed(error);}
 }
 function saveText(){
   const content={text:chapter.text,ranges:chapter.ranges||[],previous:chapter.previous||null};
-  const entry={label:book.title+' · '+chapter.title,content};
+  const entry={label:book.title+' · '+chapter.title,content:JSON.parse(JSON.stringify(content))};
   if(failures.has(chapter.id)){failures.set(chapter.id,entry);displayFailures();}
   writeChapter(chapter.id,entry);
 }
@@ -240,6 +265,7 @@ async function selectBook(id,preferred){
   if(!choice)return;
   const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
   if(token!==switching)return;
+  if(!writes.has(choice.id))chapterBaselines.set(choice.id,JSON.stringify(text));
   book=next; chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)}; show();
 }
 async function selectChapter(id){
@@ -248,6 +274,7 @@ async function selectChapter(id){
   const choice=book.chapters.find(c=>c.id===id);
   const text=await result(db.transaction('texts').objectStore('texts').get(id));
   if(token!==switching)return false;
+  if(!writes.has(choice.id))chapterBaselines.set(choice.id,JSON.stringify(text));
   chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)};show();return true;
 }
 function startBook(){
