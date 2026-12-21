@@ -6,8 +6,11 @@ function announcePlayback(message){
 }
 function syncReadAlong(){
   const panel=$('readingText');
-  if(prefs.follow && prefs.readAlong && !$('listen').hidden && audio.duration>0)
-    panel.scrollTop=(panel.scrollHeight-panel.clientHeight)*audio.currentTime/audio.duration;
+  if(!prefs.follow || !prefs.readAlong || $('listen').hidden)return;
+  // While a chapter is still preparing, its full duration is unknown: follow the text position instead.
+  const ratio=typeof narrationRatio==='function'?narrationRatio():null;
+  if(ratio!==null)panel.scrollTop=(panel.scrollHeight-panel.clientHeight)*ratio;
+  else if(audio.duration>0)panel.scrollTop=(panel.scrollHeight-panel.clientHeight)*audio.currentTime/audio.duration;
 }
 function applyPrefs(){
   for(const key of ['roomy','contrast','spaced'])document.body.classList.toggle(key,prefs[key]);
@@ -32,7 +35,7 @@ function clearUndo(){
 }
 function resetPosition(){
   if(!chapter)return;
-  const time=url && audio.readyState>=1?audio.currentTime:savedSeconds(chapter.id);
+  const time=narrationTime()??(url && audio.readyState>=1?audio.currentTime:savedSeconds(chapter.id));
   if(time>0 && prefs.restore){
     undoPoint={chapter:chapter.id,time};$('undo').hidden=false;
     $('undo').textContent='Restore position at '+clock(time);
@@ -40,9 +43,10 @@ function resetPosition(){
   movePosition(0);
 }
 function movePosition(time){
-  if(url && Number.isFinite(audio.duration))audio.currentTime=Math.min(time,audio.duration);
+  const progressive=narrationSeek(time);
+  if(!progressive && url && Number.isFinite(audio.duration))audio.currentTime=Math.min(time,audio.duration);
   localWrite('time-'+chapter.id,time);cover();
-  if(!url)showResume();
+  if(!url&&!progressive)showResume();
   else $('place').textContent=time?'Saved position · '+clock(time):'Beginning of chapter';
 }
 function refreshSentences(){

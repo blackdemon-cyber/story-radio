@@ -514,6 +514,7 @@ function stop(){
   if(generating)endPreparation();
   stopPreview();activeRecording=null;activeSignature=null;
   checkpoint();
+  if(activeProgressive){activeProgressive.dispose();activeProgressive=null;announceNarration('stopped',null);}
   playingChapter=null;
   sequence++;probe++;generating=false;$('hint').textContent='';
   if(worker){worker.terminate();worker=null;}
@@ -920,10 +921,147 @@ async function renderSpeech(line,voice,ticket){
   if(key)cacheSpeech(key,clip);
   return clip;
 }
+// Experimental progressive narration, off by default (Listen → Playback options). While a chapter is
+// generated, prepared groups play in bounded segments through the same <audio> element. When generation
+// finishes, playback hands over to the unchanged full-chapter recording at the same chapter position.
+function progressiveEnabled(){return localRead('progressive-narration',false)===true;}
+let activeProgressive=null;
+function narrationTime(){return activeProgressive?.started?activeProgressive.time():null;}
+function narrationSeek(t){if(!activeProgressive?.started)return false;activeProgressive.seek(t);return true;}
+function narrationRatio(){return activeProgressive?.started?activeProgressive.ratio():null;}
+function announceNarration(state,p=activeProgressive){
+  document.dispatchEvent(new CustomEvent('sr-narration-state',{detail:{state,chapterTime:p?.started?p.time():null,
+    preparedSeconds:p?p.preparedSeconds():0,estimatedTotalSeconds:null}}));
+}
+function createProgressive({ticket,groups,rateInfo,attach}){
+  const N=StoryNarration,total=groups.length,chars=groups.map(g=>g[0].length),pauses=groups.map(g=>g[1]);
+  const totalChars=chars.reduce((a,b)=>a+b,0);
+  const p={started:false,complete:false,failed:false,want:false,buffering:false,handedOff:false,
+    hz:0,clips:[],samples:[],layout:[],seg:null,segUrl:null,loadToken:0,pending:null,lastTime:0,recording:null,peakSegmentBytes:0};
+  const live=()=>ticket===sequence&&activeProgressive===p&&!p.handedOff;
+  p.preparedSeconds=()=>p.layout.length?p.layout[p.layout.length-1].pauseEnd/p.hz:0;
+  p.time=()=>{
+    if(p.seg&&!p.buffering&&audio.readyState>=1&&!p.loading)return p.seg.startSample/p.hz+audio.currentTime;
+    return p.pending??p.lastTime;
+  };
+  p.ratio=()=>{
+    const t=p.time(),i=N.locate(p.layout,p.hz,t);if(i<0||!totalChars)return null;
+    const g=p.layout[i],before=chars.slice(0,i).reduce((a,b)=>a+b,0);
+    const within=Math.min(1,Math.max(0,(t*p.hz-g.start)/Math.max(1,g.end-g.start)));
+    return (before+within*chars[i])/totalChars;
+  };
+  function decision(at){
+    const ready=p.layout.length,readyChars=chars.slice(0,ready).reduce((a,b)=>a+b,0);
+    const {msPerChar,measured}=rateInfo();
+    return N.adaptiveDecision({complete:p.complete,bufferedSeconds:Math.max(0,p.preparedSeconds()-at),
+      remainingChars:totalChars-readyChars,nextGroupChars:chars[ready]||0,msPerChar,measuredThisRun:measured,
+      audioSecondsPerChar:readyChars?p.preparedSeconds()/readyChars:0,rate:Number($('speed').value)||1});
+  }
+  function setBuffering(t){
+    p.buffering=true;p.pending=t;p.seg=null;
+    if(p.want){status('Buffering · preparing the next part of '+chapter.title);$('play').textContent='Pause';}
+    else{status('Paused while the chapter prepares');$('play').textContent='Resume';}
+    announceNarration(p.want?'buffering':'paused',p);
+  }
+  function play(){
+    audio.play().catch(e=>{
+      if(!live())return;
+      if(e?.name==='AbortError')return; // A newer segment load replaced this one.
+      p.want=false;status(e?.name==='NotAllowedError'?'Tap Play to start listening.':'Playback paused.');
+      $('play').textContent='Resume';announceNarration('paused',p);
+    });
+  }
+  async function playFrom(t){
+    t=Math.max(0,t);
+    const i=N.locate(p.layout,p.hz,t);
+    if(i<0){setBuffering(t);return;}
+    const range=N.segmentRange(p.layout,p.hz,i),token=++p.loadToken,parts=[];
+    for(let k=range.from;k<range.to;k++){
+      parts.push(p.clips[k]);
+      if(k+1<total)parts.push(new Blob([new Int16Array(p.layout[k].pauseEnd-p.layout[k].end)]));
+    }
+    const blob=wave(parts,p.hz),next=URL.createObjectURL(blob),old=p.segUrl;
+    p.peakSegmentBytes=Math.max(p.peakSegmentBytes,blob.size);
+    p.loading=true;p.buffering=false;p.pending=null;p.lastTime=t;p.seg=range;p.segUrl=next;
+    audio.onended=segmentEnded;audio.src=next;
+    if(old)URL.revokeObjectURL(old); // The element no longer refers to the previous segment.
+    try{
+      await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open prepared audio'));if(audio.readyState>=1)ok();});
+    }catch(e){if(live()&&token===p.loadToken)fallback(t);return;}
+    if(!live()||token!==p.loadToken)return;
+    audio.currentTime=Math.max(0,t-range.startSample/p.hz);audio.playbackRate=Number($('speed').value);
+    p.loading=false;
+    if(p.want)play();else{status('Paused while the chapter prepares');$('play').textContent='Resume';announceNarration('paused',p);}
+  }
+  function segmentEnded(){
+    if(!live()||!p.seg)return;
+    const end=p.seg.endSample/p.hz;p.lastTime=end;
+    if(p.complete){handoff(end);return;}
+    if(p.seg.to<p.layout.length)void playFrom(end);
+    else setBuffering(end);
+  }
+  function fallback(t){
+    p.failed=true;p.lastTime=t;p.seg=null;p.buffering=true;p.pending=t;
+    audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();
+    if(p.segUrl){URL.revokeObjectURL(p.segUrl);p.segUrl=null;}
+    status('Preparing the full chapter. Listening continues from the same place when it is ready.');
+    announceNarration('buffering',p);
+    if(p.complete)handoff(t);
+  }
+  function handoff(t){
+    if(!live())return;
+    p.handedOff=true;p.lastTime=t;p.pending=null;const old=p.segUrl;p.segUrl=null;p.seg=null;
+    audio.onended=null;
+    attach(p.recording,t,p.want).catch(e=>{if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}})
+      .finally(()=>{if(old)URL.revokeObjectURL(old);});
+  }
+  p.groupReady=(i,clip)=>{
+    if(!live())return;
+    p.hz=clip.hz;p.clips[i]=clip.pcm;p.samples[i]=Math.round(clip.pcm.size/2);
+    p.layout=N.layout(p.samples,pauses,p.hz,total);
+    if(!p.started){
+      const at=savedSeconds(chapter.id);
+      if(decision(at).play){p.started=true;p.want=true;playingChapter=chapter.id;void playFrom(at);}
+      return;
+    }
+    if(p.buffering&&!p.failed&&N.locate(p.layout,p.hz,p.pending)>=0&&(!p.want||decision(p.pending).play))void playFrom(p.pending);
+  };
+  // Returns false if playback never started, so the caller uses the existing full-chapter path unchanged.
+  p.finish=recording=>{
+    if(!live()||!p.started)return false;
+    p.complete=true;p.recording=recording;
+    if(p.failed||p.buffering||!p.want||audio.paused)handoff(p.time());
+    return true;
+  };
+  p.toggle=()=>{
+    if(!live())return;
+    if(p.want){
+      p.want=false;audio.pause();checkpoint();
+      if(p.buffering)setBuffering(p.pending);else{status('Paused while the chapter prepares');$('play').textContent='Resume';announceNarration('paused',p);}
+    }else{
+      p.want=true;
+      if(p.buffering){if(!p.failed&&N.locate(p.layout,p.hz,p.pending)>=0)void playFrom(p.pending);else setBuffering(p.pending);}
+      else play();
+    }
+  };
+  p.seek=t=>{
+    if(!live())return;
+    t=Math.max(0,t);p.loadToken++;
+    if(p.complete){handoff(t);return;}
+    if(p.failed){p.pending=p.lastTime=t;return;}
+    void playFrom(t);
+  };
+  p.dispose=()=>{
+    p.loadToken++;if(p.segUrl){URL.revokeObjectURL(p.segUrl);p.segUrl=null;}
+    if(audio.onended===segmentEnded)audio.onended=null;
+  };
+  return p;
+}
 async function read(){
   stopPreview();
   if(!chapter?.text.trim()){status('Paste or write a chapter first.');return;}
   const key=chapter.id+'|'+$('voice').value;
+  if(activeProgressive?.started&&generating){activeProgressive.toggle();return;}
   if(generating){stop();return;}
   if(url && readyKey===key){
     if(!audio.paused){audio.pause();return;}
@@ -932,6 +1070,29 @@ async function read(){
   ++probe;const ticket=++sequence, groups=spokenGroups(), parts=[];
   if(!groups.length){status('Add a spoken line to this chapter.');return;}
   generating=true;$('play').textContent='Cancel preparation';
+  // Attach the full-chapter recording and start (or keep paused) at startTime. Used by both paths.
+  async function attach(recording,startTime,autoplay){
+    if(ticket!==sequence)return;
+    $('hint').textContent='';status('Ready to play');
+    const resumeTime=startTime;
+    url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);endPreparation();generating=false;$('play').textContent='Play';
+    await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
+    if(ticket!==sequence)return;
+    audio.currentTime=Math.min(resumeTime,Math.max(0,audio.duration-.1));playingChapter=chapter.id;
+    // Until here a handed-over progressive controller still reports the chapter position.
+    if(activeProgressive?.handedOff)activeProgressive=null;
+    audio.onended=async()=>{
+      localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
+      const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
+      if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
+        if(await selectChapter(next.id))read();
+      }
+    };
+    // An explicit pause during progressive playback is kept across the handover.
+    if(!autoplay){status('Ready to play');$('play').textContent='Resume';announceNarration('ready',null);return;}
+    if(previewWorker||previewAudio){status('Chapter ready. Tap Play after your preview.');return;}
+    try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
+  }
   try{
     const id=chapter.id,hash=await recordingHash(groups);
     const signature=offlineAndroid?(hash||await recordingHash(groups,true)):null;
@@ -963,6 +1124,10 @@ async function read(){
     status('Preparing '+chapter.title);
     $('hint').textContent='Playback starts automatically';
     progress();preparationTimer=setInterval(progress,1000);
+    // Device voices keep the full-chapter path in this experimental slice.
+    const progressive=progressiveEnabled()&&groups.every(g=>!g[2].startsWith('android:'))?createProgressive({ticket,groups,attach,
+      rateInfo:()=>measuredChars>0?{msPerChar:measuredMs/measuredChars,measured:true}:{msPerChar:prior,measured:false}}):null;
+    activeProgressive=progressive;
     for(let i=0;i<groups.length;i++){
 
       const [line,,voice]=groups[i],cached=recentSpeech.has(JSON.stringify([voice,line]));
@@ -978,6 +1143,7 @@ async function read(){
       progress();
       hz=clip.hz;parts.push(clip.pcm);
       if(i+1<groups.length)parts.push(new Blob([new Int16Array(Math.round(groups[i][1]*hz))]));
+      progressive?.groupReady(i,clip);
     }
     if(measuredChars>0)localWrite(rateKey,measuredMs/measuredChars);
     recording=wave(parts,hz);
@@ -996,27 +1162,18 @@ async function read(){
       activeRecording=recording;activeSignature=signature;
       if(!alreadyKept && localRead('keep-'+id,false))void keepRecording(id,recording,signature);
     }
-    $('hint').textContent='';status('Ready to play');
-    const resumeTime=savedSeconds(chapter.id);
-    url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);endPreparation();generating=false;$('play').textContent='Play';
-    await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
-    if(ticket!==sequence)return;
-    audio.currentTime=Math.min(resumeTime,Math.max(0,audio.duration-.1));playingChapter=chapter.id;
-    audio.onended=async()=>{
-      localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
-      const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
-      if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
-        if(await selectChapter(next.id))read();
-      }
-    };
-    if(previewWorker||previewAudio){status('Chapter ready. Tap Play after your preview.');return;}
-    try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
+    // Progressive playback already started: hand over to the full recording at the same position.
+    if(activeProgressive?.finish(recording))return;
+    activeProgressive?.dispose();activeProgressive=null;
+    await attach(recording,savedSeconds(chapter.id),true);
   }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
 }
-audio.onplay=()=>{if(playingChapter)rememberPlaying();$('play').textContent='Pause';status('Reading chapter');};audio.onpause=()=>{if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
+audio.onplay=()=>{if(playingChapter)rememberPlaying();$('play').textContent='Pause';
+  if(activeProgressive?.started){status('Reading while the rest of the chapter prepares. Playback may pause to buffer.');announceNarration('playing');}else status('Reading chapter');};
+audio.onpause=()=>{if(activeProgressive?.started)return;if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
 $('play').onclick=read;$('voice').onchange=()=>{if(!allowDeviceVoice($('voice').value)){$('voice').value=book.narrator||'af_heart';return;}stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
 $('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);book.speed=$('speed').value;save();};
-$('back').onclick=()=>{if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};
+$('back').onclick=()=>{const t=narrationTime();if(t!==null){narrationSeek(t-15);return;}if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{const t=narrationTime();if(t!==null){narrationSeek(t+15);return;}if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};
 let playingChapter=null, lastCheckpoint=0;
 function localRead(key, fallback){
   try{return JSON.parse(localStorage.getItem('radio:'+key))??fallback;}catch{return fallback;}
@@ -1033,8 +1190,9 @@ function showResume(){
   $('place').textContent=time>0?'Saved position · '+clock(time):'Beginning of chapter';
 }
 function checkpoint(){
-  if(!playingChapter||!url||audio.ended||audio.readyState<1)return false;
-  const time=audio.currentTime;
+  const progressive=narrationTime();
+  if(!playingChapter||(progressive===null&&(!url||audio.ended||audio.readyState<1)))return false;
+  const time=progressive??audio.currentTime;
   if(!localWrite('time-'+playingChapter,time))return false;
   $('place').textContent='Saved position · '+clock(time);
   cover();lastCheckpoint=Date.now();return true;
@@ -1044,7 +1202,9 @@ audio.addEventListener('seeked',checkpoint);
 window.addEventListener('pagehide',checkpoint);
 window.addEventListener('beforeunload',event=>{if(libraryBusy()||pendingLibrarySaves()){event.preventDefault();event.returnValue='';}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
-$('bookmark').onclick=()=>{if(playingChapter){checkpoint();audio.pause();}else showResume();};
+$('bookmark').onclick=()=>{if(playingChapter){checkpoint();if(activeProgressive?.started){if(activeProgressive.want)activeProgressive.toggle();}else audio.pause();}else showResume();};
+$('sr-progressive').checked=progressiveEnabled();
+$('sr-progressive').onchange=()=>{localWrite('progressive-narration',$('sr-progressive').checked);};
 function assignVoice(start,end,name){
   stop();
   const ranges=(chapter.ranges||[]).flatMap(r=>{
