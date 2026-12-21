@@ -157,36 +157,66 @@ async function crossWindowJournals(browser){
     assert.equal(await c.evaluate(()=>$('sr-recovery-list').children.length),0);
     assert.equal(await c.evaluate(k=>!!localStorage.getItem(k),aKey),true);
     // Ownership is rechecked right before removal, even if a stale list is still on screen.
-    const stale=await c.evaluate(async k=>{const raw=localStorage.getItem(k);return (await journalRemovable(k,raw,JSON.parse(raw))).ok;},aKey);
-    assert.equal(stale,false);
+    const stale=await c.evaluate(async k=>{const raw=localStorage.getItem(k);return [(await journalRemovable(k,raw)).ok,await removeJournalLocked(k,raw)];},aKey);
+    assert.deepEqual(stale,[false,false]);
     // A is closed without saving: its lock is released and C now offers recovery.
     await a.close({runBeforeUnload:false});
     await c.evaluate(async()=>{for(let i=0;i<100;i++){await showJournalRecovery();if($('sr-recovery-list').children.length===1)return;await new Promise(r=>setTimeout(r,100));}throw Error('closed window draft was not offered');});
-    assert.match(await c.locator('#sr-recovery-list p').textContent(),/closed without saving/);
+    assert.match(await c.locator('#sr-recovery-list p').textContent(),/closed without clearing it/);
     assert.equal(await c.locator('#sr-recovery-list textarea').inputValue(),'A unsaved work');
-    // If the journal changes between listing and confirming, the removal check refuses it.
+    // A changed payload is refused by the pre-check and by the final check made under the writer's lock.
     const changed=await c.evaluate(async k=>{const raw=localStorage.getItem(k),j=JSON.parse(raw);
-      localStorage.setItem(k,JSON.stringify({...j,at:j.at+1}));const r=await journalRemovable(k,raw,j);localStorage.setItem(k,raw);return r;},aKey);
-    assert.deepEqual([changed.ok,/changed/.test(changed.reason)],[false,true]);
-    // A deliberate, confirmed discard of a closed window's draft works.
-    c.once('dialog',d=>{assert.match(d.message(),/has not been saved to any book/);d.accept();});
+      localStorage.setItem(k,JSON.stringify({...j,at:j.at+1}));
+      const r=[await journalRemovable(k,raw),await removeJournalLocked(k,raw),localStorage.getItem(k)!==null];
+      localStorage.setItem(k,raw);return r;},aKey);
+    assert.deepEqual([changed[0].ok,/changed/.test(changed[0].reason),changed[1],changed[2]],[false,true,false,true]);
+    // The writer's lock is taken by someone after the ownership query but before removal: the copy is kept.
+    const raced=await c.evaluate(async k=>{
+      const query=LockManager.prototype.query,name='sr-draft-session:'+journalSession(k);let calls=0,release;
+      LockManager.prototype.query=async function(){const r=await query.call(this);
+        if(++calls===2)navigator.locks.request(name,()=>new Promise(ok=>{release=ok;}));return r;};
+      const confirmBefore=window.confirm;window.confirm=()=>true;
+      try{await discardJournal(k,localStorage.getItem(k));}
+      finally{LockManager.prototype.query=query;window.confirm=confirmBefore;}
+      const kept=localStorage.getItem(k)!==null,status=$('sr-recovery-status').textContent;release?.();
+      return [calls>=2,kept,status];},aKey);
+    assert.equal(raced[0],true);assert.equal(raced[1],true);assert.match(raced[2],/was kept/);
+    // A deliberate, confirmed discard of a demonstrably closed window's draft works.
+    await c.evaluate(()=>showJournalRecovery());
+    c.once('dialog',d=>{assert.match(d.message(),/Its window has closed/);d.accept();});
     await c.evaluate(()=>$('sr-recovery-list').querySelectorAll('button')[1].click());
     await c.waitForFunction(()=>$('sr-recovery-status').textContent==='Recovery copy discarded.');
     assert.equal(await c.evaluate(k=>localStorage.getItem(k),aKey),null);
     assert.equal(await c.evaluate(()=>$('sr-recovery').hidden),true);
 
-    // A journal identical to the saved chapter is marked as already saved.
-    await c.evaluate(async()=>{
+    // Identical text is labelled, but is not proof of a backup and never bypasses ownership.
+    const sameKey=await c.evaluate(async()=>{
       const stored=chapterContent(await result(db.transaction('texts').objectStore('texts').get(chapter.id)));
-      localStorage.setItem('sr-draft-journal-v1:closed-session:'+chapter.id,JSON.stringify({id:chapter.id,label:'Same',content:{text:stored.text,ranges:stored.ranges||[]},at:Date.now()}));
-      await showJournalRecovery();
+      const k='sr-draft-journal-v1:closed-session:'+chapter.id;
+      localStorage.setItem(k,JSON.stringify({id:chapter.id,label:'Same',content:{text:stored.text,ranges:stored.ranges||[],previous:{text:'Older draft',ranges:[]}},at:Date.now()}));
+      await showJournalRecovery();return k;
     });
-    assert.match(await c.locator('#sr-recovery-list summary').textContent(),/already saved/);
-    // A closed-looking session that regains its lock (another window) is not discarded.
+    assert.match(await c.locator('#sr-recovery-list summary').textContent(),/text matches saved chapter/);
+    assert.match(await c.locator('#sr-recovery-list p').textContent(),/may also hold an earlier draft/);
+    // The list on screen is now stale: another window takes the session's lock. Discard and lock removal refuse.
     const owner=await context.newPage();await owner.goto(url+'/THIRD-PARTY.txt');
     await owner.evaluate(()=>{navigator.locks.request('sr-draft-session:closed-session',()=>new Promise(()=>{}));});
-    await c.evaluate(async()=>{for(let i=0;i<100;i++){await showJournalRecovery();if(!$('sr-recovery-elsewhere').hidden)return;await new Promise(r=>setTimeout(r,100));}throw Error('re-owned draft was not protected');});
+    await c.waitForFunction(async()=>(await navigator.locks.query()).held.some(l=>l.name==='sr-draft-session:closed-session'));
+    const held=await c.evaluate(async k=>{const confirmBefore=window.confirm;window.confirm=()=>true;
+      try{$('sr-recovery-list').querySelectorAll('button')[1].click();await new Promise(r=>setTimeout(r,300));}finally{window.confirm=confirmBefore;}
+      return [localStorage.getItem(k)!==null,$('sr-recovery-status').textContent,await removeJournalLocked(k,localStorage.getItem(k)),localStorage.getItem(k)!==null];},sameKey);
+    assert.equal(held[0],true);assert.match(held[1],/open in another window/);assert.deepEqual(held.slice(2),[false,true]);
+    assert.equal(await c.evaluate(()=>!$('sr-recovery-elsewhere').hidden&&$('sr-recovery-list').children.length===0),true);
     await owner.close();
+    // Recovery of one copy is serialised across windows: while another window recovers it, this one does not.
+    await c.evaluate(async()=>{for(let i=0;i<100;i++){await showJournalRecovery();if($('sr-recovery-list').children.length===1)return;await new Promise(r=>setTimeout(r,100));}throw Error('released draft was not offered');});
+    const serial=await c.evaluate(async k=>{let release;const holding=new Promise(ok=>navigator.locks.request('sr-draft-recover:'+k,()=>new Promise(r=>{release=r;ok();})));await holding;
+      const before=books.length;$('sr-recovery-list').querySelector('button').click();await new Promise(r=>setTimeout(r,300));
+      const r=[books.length-before,$('sr-recovery-status').textContent,localStorage.getItem(k)!==null];release();return r;},sameKey);
+    assert.equal(serial[0],0);assert.match(serial[1],/being recovered in another window/);assert.equal(serial[2],true);
+    await c.evaluate(()=>$('sr-recovery-list').querySelector('button').click());
+    await c.waitForFunction(()=>$('sr-recovery-status').textContent.startsWith('Recovered as a separate book'));
+    assert.equal(await c.evaluate(k=>localStorage.getItem(k),sameKey),null);
     await c.close();
   }finally{await context.close();}
 }
@@ -198,23 +228,27 @@ async function noWebLocksFallback(browser){
     const state=await page.evaluate(async()=>{
       const put=(s,text,beat)=>{localStorage.setItem('sr-draft-journal-v1:'+s+':'+chapter.id,JSON.stringify({id:chapter.id,label:s,content:{text,ranges:[]},at:Date.now()}));
         if(beat!==null)localStorage.setItem('sr-draft-heartbeat:'+s,String(beat));};
-      put('recent','Recent unsaved',Date.now());put('stale','Stale unsaved',Date.now()-60*60*1000);
+      put('recent','Recent unsaved',Date.now());put('stale','Stale unsaved',Date.now()-60*60*1000);put('silent','Suspended unsaved',null);
       await showJournalRecovery();
       return [...$('sr-recovery-list').children].map(r=>[r.querySelector('summary').textContent.split(' · ')[0],r.querySelector('p').textContent,r.querySelectorAll('button')[1].disabled]);
     });
     const byName=Object.fromEntries(state.map(([n,...rest])=>[n,rest]));
-    // A recent heartbeat without Web Locks keeps the draft protected; a stale one is not proof either.
+    // Without Web Locks, ownership is never treated as proven absent: no discard, whatever the heartbeat says.
     assert.match(byName.recent[0],/may still be open in another window/);assert.equal(byName.recent[1],true);
-    assert.match(byName.stale[0],/cannot confirm whether the window/);assert.equal(byName.stale[1],false);
-    page.once('dialog',d=>{assert.match(d.message(),/cannot confirm that the window which wrote it has closed/);d.dismiss();});
-    await page.evaluate(()=>[...$('sr-recovery-list').children].find(r=>r.querySelector('summary').textContent.startsWith('stale ')).querySelectorAll('button')[1].click());
-    await page.waitForTimeout(200);
-    assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('sr-draft-journal-v1:stale:')).length),1);
-    // Recovering the protected draft makes a separate book and keeps the journal.
-    await page.evaluate(()=>[...$('sr-recovery-list').children].find(r=>r.querySelector('summary').textContent.startsWith('recent ')).querySelector('button').click());
-    await page.waitForFunction(()=>$('sr-recovery-status').textContent.includes('Recovered as a separate book'));
-    assert.match(await page.locator('#sr-recovery-status').textContent(),/kept because another window may still use it/);
-    assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('sr-draft-journal-v1:recent:')).length),1);
+    for(const n of ['stale','silent']){assert.match(byName[n][0],/cannot confirm that the window which wrote this draft has closed/);assert.equal(byName[n][1],true);}
+    // An attempted confirmed discard (bypassing the disabled button) keeps the copy.
+    const attempt=await page.evaluate(async()=>{const k=Object.keys(localStorage).find(k=>k.startsWith('sr-draft-journal-v1:stale:'));
+      const confirmBefore=window.confirm;window.confirm=()=>true;try{await discardJournal(k,localStorage.getItem(k));}finally{window.confirm=confirmBefore;}
+      return [localStorage.getItem(k)!==null,$('sr-recovery-status').textContent];});
+    assert.equal(attempt[0],true);assert.match(attempt[1],/cannot confirm/);
+    // Recovering makes a separate book and keeps every source copy.
+    for(const n of ['stale','recent','silent']){
+      const before=await page.evaluate(()=>books.length);
+      await page.evaluate(n=>[...$('sr-recovery-list').children].find(r=>r.querySelector('summary').textContent.startsWith(n+' ')).querySelector('button').click(),n);
+      await page.waitForFunction(b=>books.length===b+1&&$('sr-recovery-status').textContent.startsWith('Recovered as a separate book'),before);
+      assert.match(await page.locator('#sr-recovery-status').textContent(),/recovery copy was kept/);
+      assert.equal(await page.evaluate(n=>Object.keys(localStorage).filter(k=>k.startsWith('sr-draft-journal-v1:'+n+':')).length,n),1);
+    }
     await page.close();
   }finally{await context.close();}
 }
