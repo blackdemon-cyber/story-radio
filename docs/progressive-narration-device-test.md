@@ -17,7 +17,18 @@ Record on each report:
 | Windows (browser) | `story-radio-writing-guest-preview` from "Build local Writing Studio guest preview" | Follow `README.md` in the package. Extract it all and run `Start-Story-Radio.cmd` (needs Python 3). The page opens at `http://127.0.0.1:18731/`. |
 | Windows (desktop app) | `desktop-windows-2022` from "Verify desktop app packages" | An unsigned development installer. Windows SmartScreen may warn. It uses the app's own storage, so keep test books separate from real ones. |
 | Android (browser) | The same guest preview, run on a computer | Enable USB debugging, connect the phone and run `adb reverse tcp:18731 tcp:18731`. Then open `http://127.0.0.1:18731/` in Chrome on the phone. The page must be on `localhost` or `127.0.0.1` for the voice engine's isolation; a LAN address will not work. |
-| Android (app) | Not available yet | No existing workflow publishes a debug APK. Building one needs a workflow change, proposed separately (see #31). Native Android background preparation and lock-screen controls stay unverified until then. |
+| Android (app) | `android-debug-apk` from "Verify Android background preparation" | A development CI artifact: a debug build signed with the CI runner's temporary debug key, not a release. It installs as a separate app, **Story Radio preview** (`io.github.blackdemoncyber.storyradio.preview`), next to any installed Story Radio. See "Installing the Android test build" below. |
+
+## Installing the Android test build safely
+
+- **Before you start:** back up real manuscripts from the installed app (export or bookshelf backup). Use fictional text in the test build, and do not sign in to any account.
+- **A separate app:** the test build's ID ends in `.preview`. It does not replace, update or read the data of an installed Story Radio. **Do not uninstall your existing Story Radio to install it.**
+- **Install:** extract the APK from the downloaded ZIP and open it on the phone, allowing installs from that source when Android asks. Alternatively, run `adb install <file>.apk` from a computer.
+- **Signature conflict:** if Android reports a conflict ("App not installed" or `INSTALL_FAILED_UPDATE_INCOMPATIBLE`), an earlier preview build signed with a different CI key is installed. Each CI run may use a new debug key.
+  - Only that *preview* app is affected; your installed Story Radio is not.
+  - Removing the earlier preview app deletes the preview app's test data. It is your decision. Report the conflict rather than working around it.
+- **Rollback:** uninstall **Story Radio preview** (the `.preview` app) when testing ends. This removes only the test build and its test data. Your installed Story Radio is untouched.
+- **Artifact access:** the repository is public, so the workflow artifact can be downloaded by anyone signed in to GitHub. It is a development CI artifact, not a private or official distribution, and it contains no user data.
 
 ## Checklist
 
