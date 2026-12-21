@@ -369,7 +369,7 @@ function show(){
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
   $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;$('sr-chapter-status').textContent='';refreshChapterOrderControls();drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
-  $('sr-find-status').textContent='';refreshWritingTools();
+  $('sr-find-status').textContent='';$('sr-writing-book-status').textContent='';$('sr-goal-status').textContent='';refreshWritingTools(true);
   document.dispatchEvent(new Event('sr-library-selection'));
 }
 async function selectBook(id,preferred){
@@ -437,6 +437,11 @@ async function init(){
   await selectBook(first.id,first.id===last.book?last.chapter:null);
 }
 $('newBook').onclick=()=>{startBook();view(true);$('title').focus();};
+$('sr-writing-new-book').onclick=()=>{
+  if(libraryBusy()||pendingLibrarySaves()){$('sr-writing-book-status').textContent='Finish saving or recover unsaved writing before starting a new book.';return;}
+  $('newBook').click();
+};
+$('sr-open-history').onclick=()=>{const panel=$('sr-history');panel.open=true;panel.querySelector('summary').focus();panel.scrollIntoView({block:'nearest'});};
 $('editChapters').onchange=()=>selectChapter($('editChapters').value);
 $('books').onchange=()=>selectBook($('books').value);
 $('chapters').onchange=()=>selectChapter($('chapters').value);
@@ -489,14 +494,18 @@ function writingMatches(){
   while((i=chapter.text.indexOf(q,i))!==-1){matches.push(i);i+=q.length;}
   return matches;
 }
-function refreshWritingTools(){
+function refreshWritingTools(resetGoal=false){
   if(!chapter)return;
   const text=chapter.text,wordCount=typeof countStoryWords==='function'?countStoryWords(text):text.trim().split(/\s+/).filter(Boolean).length;
+  $('sr-word-count').textContent=wordCount.toLocaleString()+' '+(wordCount===1?'word':'words');
   $('sr-char-count').textContent=text.length.toLocaleString()+' characters';
-  const goal=localRead('writing-goal-'+chapter.id,0);
-  $('sr-writing-goal').value=goal||'';
-  $('sr-goal-progress').textContent=goal?wordCount.toLocaleString()+' / '+goal.toLocaleString()+' words ('+Math.floor(wordCount/goal*100)+'%)':'Set an optional chapter word goal.';
+  const stored=localRead('writing-goal-'+chapter.id,0),goal=Number.isInteger(stored)&&stored>0&&stored<=1000000?stored:0;
+  if(resetGoal===true)$('sr-writing-goal').value=goal||'';
+  const percent=goal?wordCount/goal*100:0;
+  const percentLabel=percent>0&&percent<0.01?'<0.01':percent.toLocaleString(undefined,{maximumFractionDigits:2});
+  $('sr-goal-progress').textContent=goal?wordCount.toLocaleString()+' / '+goal.toLocaleString()+' words ('+percentLabel+'%)':'No chapter word goal set.';
   const bar=$('sr-goal-bar');bar.hidden=!goal;bar.max=goal||1;bar.value=Math.min(wordCount,goal||1);
+  $('sr-goal-remaining').textContent=goal?(wordCount>=goal?'Goal reached!':(goal-wordCount).toLocaleString()+' words remaining'):'';
 }
 function nextWritingMatch(){
   const q=$('sr-find-query').value,matches=writingMatches(),field=$('text');
@@ -533,13 +542,17 @@ $('sr-find-next').onclick=nextWritingMatch;
 $('sr-replace-one').onclick=()=>replaceWritingMatches(false);
 $('sr-replace-all').onclick=()=>replaceWritingMatches(true);
 $('sr-find-query').oninput=()=>{$('sr-find-status').textContent=writingMatches().length+' match(es).';};
-$('sr-writing-goal').onchange=()=>{
+function applyWritingGoal(){
   if(!chapter)return;
-  const raw=$('sr-writing-goal').value,n=raw===''?0:Number(raw);
-  if(!Number.isInteger(n)||n<0||n>1000000){$('sr-goal-progress').textContent='Enter a whole number between 0 and 1,000,000.';return;}
-  if(localWrite('writing-goal-'+chapter.id,n))refreshWritingTools();
-  else $('sr-goal-progress').textContent='Goal could not be saved on this device.';
-};
+  const raw=$('sr-writing-goal').value.trim(),n=raw===''?0:Number(raw);
+  if((raw!==''&&!/^\d+$/.test(raw))||!Number.isInteger(n)||n<0||n>1000000){$('sr-goal-status').textContent='Enter a whole number between 0 and 1,000,000.';return;}
+  if(localWrite('writing-goal-'+chapter.id,n)){
+    refreshWritingTools(true);$('sr-goal-status').textContent=n?'Goal saved: '+n.toLocaleString()+' words.':'Goal cleared.';
+  }else $('sr-goal-status').textContent='Goal could not be saved on this device.';
+}
+$('sr-apply-goal').onclick=applyWritingGoal;
+$('sr-writing-goal').oninput=()=>{$('sr-goal-status').textContent='Press Set goal to apply.';};
+$('sr-writing-goal').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyWritingGoal();}};
 function setWritingFocus(active){
   $('sr-main').classList.toggle('sr-focus-mode',active);$('sr-focus-toggle').setAttribute('aria-pressed',String(active));
   $('sr-focus-toggle').textContent=active?'Exit focus mode':'Focus mode';

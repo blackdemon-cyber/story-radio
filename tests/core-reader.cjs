@@ -126,7 +126,7 @@ module.exports=async function checkCoreReader(browser){
     assert.equal(await page.evaluate(()=>$('text').value.slice($('text').selectionStart,$('text').selectionEnd)),'goodbye');
     await page.evaluate(()=>$('sr-replace-one').click());await page.waitForFunction(()=>!writes.size);
     assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.ranges.map(r=>chapter.text.slice(r.start,r.end)),chapter.previous.text]),['She said  and farewell.',['farewell'],'She said  and goodbye.']);
-    await page.evaluate(()=>{$('sr-writing-goal').value='100';$('sr-writing-goal').onchange();$('sr-focus-toggle').click();});
+    await page.evaluate(()=>{$('sr-writing-goal').value='100';$('sr-apply-goal').click();$('sr-focus-toggle').click();});
     assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'true');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'false');
@@ -141,6 +141,19 @@ module.exports=async function checkCoreReader(browser){
     page.once('dialog',d=>d.accept());
     await page.evaluate(()=>$('sr-replace-all').click());await page.waitForFunction(()=>!writes.size);
     assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,$('sr-char-count').textContent]),['One two three','One two one','13 characters']);
+    // Small goals and large goals reflect actual words, not spaces or rounded whole percentages.
+    await page.evaluate(()=>{$('sr-writing-goal').value='2000';$('sr-apply-goal').click();});
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'3 / 2,000 words (0.15%)');
+    await page.evaluate(()=>{$('text').value='One two three    ';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));});
+    await page.waitForFunction(()=>!writes.size);
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'3 / 2,000 words (0.15%)');
+    await page.evaluate(()=>{$('text').value='One two three four';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));});
+    await page.waitForFunction(()=>!writes.size);
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'4 / 2,000 words (0.2%)');
+    await page.evaluate(()=>{$('sr-writing-goal').value='200';$('sr-apply-goal').click();});
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'4 / 200 words (2%)');
+    await page.evaluate(()=>{view(true);$('sr-open-history').click();});
+    assert.equal(await page.locator('#sr-history').evaluate(el=>el.open),true);
     // A second writer changes the current chapter after the editor loaded it.
     await page.evaluate(async()=>{
       const tx=db.transaction('texts','readwrite');
@@ -171,6 +184,14 @@ module.exports=async function checkCoreReader(browser){
       return [stored.text,text.text,$('sr-recovery').hidden];
     });
     assert.deepEqual(recoveryCheck,['Newer saved manuscript','My conflicting unsaved manuscript',true]);
+    // New Book is directly accessible in Writing Studio; the previous manuscript stays intact.
+    const oldBook=await page.evaluate(()=>[book.id,chapter.id,books.length]);
+    await page.evaluate(()=>view(true));
+    await page.locator('#sr-writing-new-book').click();
+    await page.waitForFunction(()=>!pendingLibrarySaves());
+    assert.deepEqual(await page.evaluate(()=>[book.title,chapter.text,books.length]),['Untitled book','',oldBook[2]+1]);
+    assert.notEqual(await page.evaluate(()=>book.id),oldBook[0]);
+    assert.equal(await page.evaluate(async id=>(await result(db.transaction('texts').objectStore('texts').get(id))).text,oldBook[1]),'Newer saved manuscript');
 
   }finally{await page.close();}
 };
