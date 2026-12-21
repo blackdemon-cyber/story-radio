@@ -86,7 +86,7 @@ function sampleVoice(narrator=false,audition=null){
   const text=audition?'Welcome to Story Radio. Every story begins with a voice.':narrator?'Welcome to Story Radio. This is your narrator.':$('line').selectedOptions[0]?.textContent.slice(0,160);
   if(!person||!text){status.textContent='Add chapter text and a character first.';return;}
   if(audio.muted||audio.volume===0){status.textContent='Volume is at zero. Raise Volume in Listen and try again.';return;}
-  if(!generating)audio.pause();
+  if(!pauseNarration()&&!generating)audio.pause();
   activePreviewButton=button;
   const task=createSpeechWorker(true);previewWorker=task;
   button.textContent='Stop preview';status.textContent='Preparing voice preview…';

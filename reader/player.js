@@ -933,15 +933,24 @@ function announceNarration(state,p=activeProgressive){
   document.dispatchEvent(new CustomEvent('sr-narration-state',{detail:{state,chapterTime:p?.started?p.time():null,
     preparedSeconds:p?p.preparedSeconds():0,estimatedTotalSeconds:null}}));
 }
+function pauseNarration(){
+  // A voice preview pauses progressive playback through the controller, so it does not resume by itself.
+  if(!activeProgressive?.started||!activeProgressive.want)return false;
+  activeProgressive.toggle();return true;
+}
 function createProgressive({ticket,groups,rateInfo,attach}){
   const N=StoryNarration,total=groups.length,chars=groups.map(g=>g[0].length),pauses=groups.map(g=>g[1]);
   const totalChars=chars.reduce((a,b)=>a+b,0);
-  const p={started:false,complete:false,failed:false,want:false,buffering:false,handedOff:false,
+  const p={started:false,complete:false,failed:false,want:false,buffering:false,loading:false,handedOff:false,target:0,
     hz:0,clips:[],samples:[],layout:[],seg:null,segUrl:null,loadToken:0,pending:null,lastTime:0,recording:null,peakSegmentBytes:0};
-  const live=()=>ticket===sequence&&activeProgressive===p&&!p.handedOff;
+  // owned: this controller belongs to the current generation. live: it also still drives the audio element.
+  const owned=()=>ticket===sequence&&activeProgressive===p;
+  const live=()=>owned()&&!p.handedOff;
+  let cancelWait=null;
   p.preparedSeconds=()=>p.layout.length?p.layout[p.layout.length-1].pauseEnd/p.hz:0;
   p.time=()=>{
-    if(p.seg&&!p.buffering&&audio.readyState>=1&&!p.loading)return p.seg.startSample/p.hz+audio.currentTime;
+    if(p.handedOff)return p.target;
+    if(p.seg&&!p.buffering&&!p.loading&&audio.readyState>=1)return p.seg.startSample/p.hz+audio.currentTime;
     return p.pending??p.lastTime;
   };
   p.ratio=()=>{
@@ -957,16 +966,41 @@ function createProgressive({ticket,groups,rateInfo,attach}){
       remainingChars:totalChars-readyChars,nextGroupChars:chars[ready]||0,msPerChar,measuredThisRun:measured,
       audioSecondsPerChar:readyChars?p.preparedSeconds()/readyChars:0,rate:Number($('speed').value)||1});
   }
-  function setBuffering(t){
-    p.buffering=true;p.pending=t;p.seg=null;
-    if(p.want){status('Buffering · preparing the next part of '+chapter.title);$('play').textContent='Pause';}
-    else{status('Paused while the chapter prepares');$('play').textContent='Resume';}
-    announceNarration(p.want?'buffering':'paused',p);
+  function showState(){
+    if(!p.want){
+      status(p.failed?'Paused. The full chapter is still preparing.':'Paused while the chapter prepares');
+      $('play').textContent='Resume';announceNarration('paused',p);
+    }else if(p.buffering){
+      status(p.failed?'Preparing the full chapter. Listening continues from the same place when it is ready.':'Buffering · preparing the next part of '+chapter.title);
+      $('play').textContent='Pause';announceNarration('buffering',p);
+    }
   }
-  function play(){
+  // Every load, seek, fallback and handover invalidates earlier loads and their pending waits.
+  function invalidate(){p.loadToken++;if(cancelWait)cancelWait();}
+  function waitMetadata(){
+    return new Promise(resolve=>{
+      const done=r=>{audio.removeEventListener('loadedmetadata',ready);audio.removeEventListener('error',failed);if(cancelWait===cancel)cancelWait=null;resolve(r);};
+      const ready=()=>done('ready'),failed=()=>done('error'),cancel=()=>done('stale');
+      cancelWait=cancel;audio.addEventListener('loadedmetadata',ready);audio.addEventListener('error',failed);
+      if(audio.readyState>=1)ready();
+    });
+  }
+  // Stop audible segment playback and release the segment.
+  function detach(){
+    p.seg=null;p.loading=false;audio.onended=null;audio.onerror=null;
+    if(p.segUrl){
+      if(audio.getAttribute('src')===p.segUrl){audio.pause();audio.removeAttribute('src');audio.load();}
+      URL.revokeObjectURL(p.segUrl);p.segUrl=null;
+    }
+  }
+  function setBuffering(t){
+    invalidate();detach();
+    p.buffering=true;p.pending=t;p.lastTime=t;showState();
+  }
+  function play(token){
     audio.play().catch(e=>{
-      if(!live())return;
-      if(e?.name==='AbortError')return; // A newer segment load replaced this one.
+      // A superseded load, a later pause or a newer source rejects with AbortError: not a failure.
+      if(!live()||token!==p.loadToken||e?.name==='AbortError')return;
       p.want=false;status(e?.name==='NotAllowedError'?'Tap Play to start listening.':'Playback paused.');
       $('play').textContent='Resume';announceNarration('paused',p);
     });
@@ -975,7 +1009,8 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     t=Math.max(0,t);
     const i=N.locate(p.layout,p.hz,t);
     if(i<0){setBuffering(t);return;}
-    const range=N.segmentRange(p.layout,p.hz,i),token=++p.loadToken,parts=[];
+    invalidate();
+    const token=p.loadToken,range=N.segmentRange(p.layout,p.hz,i),parts=[];
     for(let k=range.from;k<range.to;k++){
       parts.push(p.clips[k]);
       if(k+1<total)parts.push(new Blob([new Int16Array(p.layout[k].pauseEnd-p.layout[k].end)]));
@@ -983,36 +1018,38 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     const blob=wave(parts,p.hz),next=URL.createObjectURL(blob),old=p.segUrl;
     p.peakSegmentBytes=Math.max(p.peakSegmentBytes,blob.size);
     p.loading=true;p.buffering=false;p.pending=null;p.lastTime=t;p.seg=range;p.segUrl=next;
-    audio.onended=segmentEnded;audio.src=next;
+    audio.onended=()=>segmentEnded(token);audio.onerror=null;audio.src=next;
     if(old)URL.revokeObjectURL(old); // The element no longer refers to the previous segment.
-    try{
-      await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open prepared audio'));if(audio.readyState>=1)ok();});
-    }catch(e){if(live()&&token===p.loadToken)fallback(t);return;}
-    if(!live()||token!==p.loadToken)return;
+    const loaded=await waitMetadata();
+    if(loaded==='stale'||!live()||token!==p.loadToken)return;
+    if(loaded==='error'){fallback(t);return;}
+    // A later decoding or source error falls back from the current position.
+    audio.onerror=()=>{if(live()&&token===p.loadToken)fallback(p.time());};
     audio.currentTime=Math.max(0,t-range.startSample/p.hz);audio.playbackRate=Number($('speed').value);
     p.loading=false;
-    if(p.want)play();else{status('Paused while the chapter prepares');$('play').textContent='Resume';announceNarration('paused',p);}
+    if(p.want)play(token);else showState();
   }
-  function segmentEnded(){
-    if(!live()||!p.seg)return;
+  function segmentEnded(token){
+    if(!live()||token!==p.loadToken||!p.seg)return;
     const end=p.seg.endSample/p.hz;p.lastTime=end;
-    if(p.complete){handoff(end);return;}
-    if(p.seg.to<p.layout.length)void playFrom(end);
+    if(p.complete)handoff(end);
+    else if(p.seg.to<p.layout.length)void playFrom(end);
     else setBuffering(end);
   }
   function fallback(t){
-    p.failed=true;p.lastTime=t;p.seg=null;p.buffering=true;p.pending=t;
-    audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();
-    if(p.segUrl){URL.revokeObjectURL(p.segUrl);p.segUrl=null;}
-    status('Preparing the full chapter. Listening continues from the same place when it is ready.');
-    announceNarration('buffering',p);
+    invalidate();detach();
+    p.failed=true;p.buffering=true;p.pending=t;p.lastTime=t;showState();
     if(p.complete)handoff(t);
   }
   function handoff(t){
     if(!live())return;
-    p.handedOff=true;p.lastTime=t;p.pending=null;const old=p.segUrl;p.segUrl=null;p.seg=null;
-    audio.onended=null;
-    attach(p.recording,t,p.want).catch(e=>{if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}})
+    invalidate();
+    const old=p.segUrl;p.segUrl=null;p.seg=null;p.loading=false;p.buffering=false;audio.onended=null;audio.onerror=null;
+    p.handedOff=true;p.target=t;p.pending=null;p.lastTime=t;p.clips=[];
+    // At the end of the chapter, finish once instead of replaying its last moment.
+    const finished=p.layout.length===total&&t>=p.preparedSeconds()-0.05;
+    attach(p.recording,{progressive:p,finished,time:()=>p.target,autoplay:()=>p.want})
+      .catch(e=>{if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}})
       .finally(()=>{if(old)URL.revokeObjectURL(old);});
   }
   p.groupReady=(i,clip)=>{
@@ -1020,40 +1057,54 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     p.hz=clip.hz;p.clips[i]=clip.pcm;p.samples[i]=Math.round(clip.pcm.size/2);
     p.layout=N.layout(p.samples,pauses,p.hz,total);
     if(!p.started){
+      // A voice preview keeps the existing path: the chapter waits for Play after the preview.
+      if(previewWorker||previewAudio)return;
       const at=savedSeconds(chapter.id);
       if(decision(at).play){p.started=true;p.want=true;playingChapter=chapter.id;void playFrom(at);}
       return;
     }
-    if(p.buffering&&!p.failed&&N.locate(p.layout,p.hz,p.pending)>=0&&(!p.want||decision(p.pending).play))void playFrom(p.pending);
+    // Only playback that is still wanted resumes; an explicit pause is never undone here.
+    if(p.buffering&&p.want&&!p.failed&&N.locate(p.layout,p.hz,p.pending)>=0&&decision(p.pending).play)void playFrom(p.pending);
   };
   // Returns false if playback never started, so the caller uses the existing full-chapter path unchanged.
   p.finish=recording=>{
     if(!live()||!p.started)return false;
     p.complete=true;p.recording=recording;
-    if(p.failed||p.buffering||!p.want||audio.paused)handoff(p.time());
+    if(p.failed||p.buffering||p.loading||!p.want||audio.paused)handoff(p.time());
     return true;
   };
   p.toggle=()=>{
-    if(!live())return;
-    if(p.want){
-      p.want=false;audio.pause();checkpoint();
-      if(p.buffering)setBuffering(p.pending);else{status('Paused while the chapter prepares');$('play').textContent='Resume';announceNarration('paused',p);}
-    }else{
-      p.want=true;
-      if(p.buffering){if(!p.failed&&N.locate(p.layout,p.hz,p.pending)>=0)void playFrom(p.pending);else setBuffering(p.pending);}
-      else play();
+    if(p.handedOff){
+      // The full recording is loading: record the intent; attach() applies it.
+      if(!owned())return;
+      p.want=!p.want;$('play').textContent=p.want?'Pause':'Resume';
+      status(p.want?'Opening the full chapter…':'Paused. Opening the full chapter…');
+      announceNarration(p.want?'buffering':'paused',p);return;
     }
+    if(!live())return;
+    if(p.want){p.want=false;audio.pause();checkpoint();showState();return;}
+    p.want=true;
+    if(p.buffering){if(!p.failed&&N.locate(p.layout,p.hz,p.pending)>=0)void playFrom(p.pending);else showState();}
+    else if(!p.loading)play(p.loadToken);
   };
   p.seek=t=>{
+    t=Math.max(0,t);
+    if(p.handedOff){if(owned())p.target=t;return;}
     if(!live())return;
-    t=Math.max(0,t);p.loadToken++;
     if(p.complete){handoff(t);return;}
     if(p.failed){p.pending=p.lastTime=t;return;}
     void playFrom(t);
   };
+  // Pause or play from outside the controller: native controls, media keys, OS interruptions.
+  // Pauses caused by the controller's own transitions (loading, buffering, fallback, segment end) are ignored.
+  p.externalPause=()=>{
+    if(!live()||!p.want||audio.ended||p.loading||p.buffering||p.failed)return;
+    p.want=false;checkpoint();showState();
+  };
+  p.externalPlay=()=>{if(live()&&!p.want)p.want=true;};
   p.dispose=()=>{
-    p.loadToken++;if(p.segUrl){URL.revokeObjectURL(p.segUrl);p.segUrl=null;}
-    if(audio.onended===segmentEnded)audio.onended=null;
+    invalidate();p.clips=[];
+    if(p.segUrl){URL.revokeObjectURL(p.segUrl);p.segUrl=null;}
   };
   return p;
 }
@@ -1070,26 +1121,32 @@ async function read(){
   ++probe;const ticket=++sequence, groups=spokenGroups(), parts=[];
   if(!groups.length){status('Add a spoken line to this chapter.');return;}
   generating=true;$('play').textContent='Cancel preparation';
-  // Attach the full-chapter recording and start (or keep paused) at startTime. Used by both paths.
-  async function attach(recording,startTime,autoplay){
+  // Attach the full-chapter recording. Used by both paths. For a progressive handover the controller keeps
+  // the latest position and pause intent until the recording is ready, then this applies them.
+  async function chapterEnded(){
+    localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
+    const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
+    if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
+      if(await selectChapter(next.id))read();
+    }
+  }
+  async function attach(recording,start){
     if(ticket!==sequence)return;
-    $('hint').textContent='';status('Ready to play');
-    const resumeTime=startTime;
-    url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);endPreparation();generating=false;$('play').textContent='Play';
+    const handover=!!start.progressive;
+    $('hint').textContent='';
+    url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);
+    if(!handover){status('Ready to play');endPreparation();generating=false;$('play').textContent='Play';}
     await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
     if(ticket!==sequence)return;
-    audio.currentTime=Math.min(resumeTime,Math.max(0,audio.duration-.1));playingChapter=chapter.id;
-    // Until here a handed-over progressive controller still reports the chapter position.
-    if(activeProgressive?.handedOff)activeProgressive=null;
-    audio.onended=async()=>{
-      localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
-      const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
-      if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
-        if(await selectChapter(next.id))read();
-      }
-    };
-    // An explicit pause during progressive playback is kept across the handover.
-    if(!autoplay){status('Ready to play');$('play').textContent='Resume';announceNarration('ready',null);return;}
+    if(handover){endPreparation();generating=false;}
+    playingChapter=chapter.id;
+    audio.currentTime=start.finished?0:Math.min(start.time(),Math.max(0,audio.duration-.1));
+    audio.onended=chapterEnded;
+    // From here the recording, not the controller, reports the chapter position.
+    if(handover&&activeProgressive===start.progressive)activeProgressive=null;
+    if(start.finished){chapterEnded();return;}
+    if(!start.autoplay()){status('Ready to play');$('play').textContent='Resume';announceNarration('ready',null);return;}
+    if(handover)$('play').textContent='Play';
     if(previewWorker||previewAudio){status('Chapter ready. Tap Play after your preview.');return;}
     try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
   }
@@ -1165,12 +1222,13 @@ async function read(){
     // Progressive playback already started: hand over to the full recording at the same position.
     if(activeProgressive?.finish(recording))return;
     activeProgressive?.dispose();activeProgressive=null;
-    await attach(recording,savedSeconds(chapter.id),true);
+    const resumeTime=savedSeconds(chapter.id);
+    await attach(recording,{time:()=>resumeTime,autoplay:()=>true});
   }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
 }
 audio.onplay=()=>{if(playingChapter)rememberPlaying();$('play').textContent='Pause';
-  if(activeProgressive?.started){status('Reading while the rest of the chapter prepares. Playback may pause to buffer.');announceNarration('playing');}else status('Reading chapter');};
-audio.onpause=()=>{if(activeProgressive?.started)return;if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
+  if(activeProgressive?.started){activeProgressive.externalPlay();status('Reading while the rest of the chapter prepares. Playback may pause to buffer.');announceNarration('playing');}else status('Reading chapter');};
+audio.onpause=()=>{if(activeProgressive?.started){activeProgressive.externalPause();return;}if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
 $('play').onclick=read;$('voice').onchange=()=>{if(!allowDeviceVoice($('voice').value)){$('voice').value=book.narrator||'af_heart';return;}stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
 $('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);book.speed=$('speed').value;save();};
 $('back').onclick=()=>{const t=narrationTime();if(t!==null){narrationSeek(t-15);return;}if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{const t=narrationTime();if(t!==null){narrationSeek(t+15);return;}if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};

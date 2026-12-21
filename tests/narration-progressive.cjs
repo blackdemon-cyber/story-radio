@@ -21,10 +21,12 @@ function installStub(){
     job.client.onmessage?.({data:{hz:24000,pcm}});
   }
   window.__release=(count=1)=>{let done=0;while(done<count&&tts.queue.length){deliver(tts.queue.shift());done++;}return done;};
-  function stub(){
+  function stub(preview=false){
     const client={
       postMessage(message){
         if(message.warm)return;
+        // Voice previews stay pending: they keep a preview active while the chapter is prepared.
+        if(preview){tts.previews=(tts.previews||0)+1;return;}
         tts.requests++;const job={client,message};
         if(tts.auto)setTimeout(()=>deliver(job),0);else tts.queue.push(job);
       },
@@ -192,12 +194,22 @@ module.exports=async browser=>{
       assert.ok(time>=0.2&&time<0.6,'superseded seek is ignored, got '+time);
       const prepared=await page.evaluate(()=>activeProgressive.preparedSeconds());
       const target=prepared+1.5;
-      await page.evaluate(t=>narrationSeek(t),target);
-      await until(page,()=>__tts.events.at(-1)==='buffering');
+      // Mid-segment seek past prepared audio: the old segment stops at once and stays silent while waiting.
+      const now=await page.evaluate(t=>{narrationSeek(t);window.__playsAtSeek=__tts.plays;return {paused:audio.paused,src:audio.getAttribute('src'),state:__tts.events.at(-1)};},target);
+      assert.deepEqual(now,{paused:true,src:null,state:'buffering'});
+      for(let k=0;k<6;k++){
+        await page.waitForTimeout(50);
+        assert.equal(await page.evaluate(()=>audio.paused&&__tts.plays===__playsAtSeek),true,'no audio while waiting for the seek target');
+      }
       assert.ok(Math.abs(await page.evaluate(()=>narrationTime())-target)<0.01);
+      // Release groups until the target is prepared: playback resumes exactly there.
+      while(await page.evaluate(t=>activeProgressive.preparedSeconds()<=t,target))await release(page,1);
+      await until(page,()=>!activeProgressive.buffering&&!activeProgressive.loading&&!audio.paused);
+      const resumed=await page.evaluate(()=>narrationTime());
+      assert.ok(resumed>=target-0.01&&resumed<target+0.3,'resumes at the seek target, got '+resumed+' for '+target);
       await releaseAll(page);await handedOver(page);
       const at=await page.evaluate(()=>audio.currentTime);
-      assert.ok(at>=target-0.05&&at<target+1,'continues from the requested position, got '+at+' for '+target);
+      assert.ok(at>=target-0.05&&at<target+2,'continues from the requested position, got '+at+' for '+target);
     }finally{await context.close();}
   }
 
@@ -211,7 +223,7 @@ module.exports=async browser=>{
       await page.locator('#play').click();
       await page.evaluate(()=>{window.__breakSegments=true;window.__playsAtPause=__tts.plays;narrationSeek(0.3);});
       await until(page,()=>activeProgressive.failed);
-      assert.match(await page.evaluate(()=>$('status').textContent),/Preparing the full chapter/);
+      assert.match(await page.evaluate(()=>$('status').textContent),/full chapter/);
       await page.evaluate(()=>{window.__breakSegments=false;});
       await releaseAll(page);await handedOver(page);
       const after=await page.evaluate(()=>({paused:audio.paused,time:audio.currentTime,plays:__tts.plays-__playsAtPause}));
@@ -313,6 +325,145 @@ module.exports=async browser=>{
       await until(page,()=>__selects>=1,null,30000);
       await page.waitForTimeout(500);
       assert.equal(await page.evaluate(()=>__selects),1,'auto-next runs once');
+    }finally{await context.close();}
+  }
+
+  // Native controls, media keys or an OS interruption pause the element directly: that is an explicit pause.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+      await page.evaluate(()=>audio.pause());
+      await until(page,()=>activeProgressive.want===false);
+      const pausedAt=await page.evaluate(()=>{window.__playsAtPause=__tts.plays;return narrationTime();});
+      assert.equal(await page.evaluate(()=>$('play').textContent),'Resume');
+      await release(page,1);await page.waitForTimeout(200);
+      assert.equal(await page.evaluate(()=>audio.paused&&__tts.plays===__playsAtPause),true,'group-ready does not resume');
+      await releaseAll(page);await handedOver(page);
+      const after=await page.evaluate(()=>({paused:audio.paused,time:audio.currentTime,plays:__tts.plays-__playsAtPause}));
+      assert.equal(after.paused,true);assert.equal(after.plays,0,'handover does not resume');
+      assert.ok(Math.abs(after.time-pausedAt)<0.05);
+    }finally{await context.close();}
+  }
+  {
+    // Native play resumes intent; a later underrun still buffers and continues.
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+      await page.evaluate(()=>audio.pause());await until(page,()=>activeProgressive.want===false);
+      await page.evaluate(()=>audio.play());await until(page,()=>activeProgressive.want===true&&!audio.paused);
+      await until(page,()=>__tts.events.at(-1)==='buffering');
+      await release(page,1);await until(page,()=>!audio.paused);
+      await releaseAll(page);await handedOver(page);
+    }finally{await context.close();}
+  }
+
+  // A voice preview during progressive playback pauses it through the controller, with no later resume.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+      await page.evaluate(()=>{window.__playsAtPause=__tts.plays;sampleVoice(true);});
+      assert.equal(await page.evaluate(()=>[audio.paused,activeProgressive.want,!!previewWorker].join()),'true,false,true');
+      await releaseAll(page);await handedOver(page);
+      assert.equal(await page.evaluate(()=>audio.paused&&__tts.plays===__playsAtPause),true);
+    }finally{await context.close();}
+  }
+  // A preview started while the chapter prepares keeps the existing behaviour: no early start, Play after preview.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);
+      await page.evaluate(()=>sampleVoice(true));
+      await release(page,3);await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(()=>activeProgressive.started),false);
+      await releaseAll(page);await handedOver(page);
+      assert.equal(await page.evaluate(()=>[audio.paused,$('status').textContent].join()),'true,Chapter ready. Tap Play after your preview.');
+    }finally{await context.close();}
+  }
+
+  // A play() rejection that arrives after a newer load does not cancel playback.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await page.evaluate(()=>{const real=HTMLMediaElement.prototype.play;let first=true;
+        HTMLMediaElement.prototype.play=function(){
+          if(first){first=false;real.call(this).catch(()=>{});return new Promise((_,no)=>setTimeout(()=>no(new DOMException('late','NotAllowedError')),400));}
+          return real.call(this);
+        };});
+      await start(page);await release(page,3);
+      await until(page,()=>activeProgressive?.started&&!activeProgressive.loading);
+      await page.evaluate(()=>narrationSeek(0.1));
+      await page.waitForTimeout(700);
+      assert.equal(await page.evaluate(()=>activeProgressive.want&&!audio.paused),true,'stale rejection ignored');
+    }finally{await context.close();}
+  }
+
+  // Stale ended and error events from a replaced segment change nothing.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,3);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+      const state=await page.evaluate(async()=>{
+        const ended=audio.onended,error=audio.onerror;
+        narrationSeek(0.2);
+        await new Promise(r=>{const w=()=>!activeProgressive.loading&&!audio.paused?r():setTimeout(w,10);w();});
+        const seg=JSON.stringify(activeProgressive.seg),token=activeProgressive.loadToken;
+        ended();error();await new Promise(r=>setTimeout(r,100));
+        return {same:JSON.stringify(activeProgressive.seg)===seg&&activeProgressive.loadToken===token,failed:activeProgressive.failed,playing:!audio.paused};
+      });
+      assert.deepEqual(state,{same:true,failed:false,playing:true});
+    }finally{await context.close();}
+  }
+
+  // Pause and seek while the full recording loads are applied when it is ready.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+      await page.evaluate(async()=>{for(;;){__release(1);if(activeProgressive?.complete)return;await new Promise(r=>setTimeout(r,5));}});
+      const during=await page.evaluate(()=>{narrationSeek(1.0);const p=activeProgressive;p.toggle();narrationSeek(2.5);
+        window.__playsAtPause=__tts.plays;return {handedOff:p.handedOff,button:$('play').textContent};});
+      assert.deepEqual(during,{handedOff:true,button:'Resume'});
+      await handedOver(page);
+      const after=await page.evaluate(()=>({paused:audio.paused,time:audio.currentTime,plays:__tts.plays-__playsAtPause}));
+      assert.equal(after.paused,true);assert.equal(after.plays,0);
+      assert.ok(Math.abs(after.time-2.5)<0.05,'latest seek during handover wins, got '+after.time);
+    }finally{await context.close();}
+  }
+
+  // A segment error after generation completed hands over at the current position (not 0) and keeps playing.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading&&narrationTime()>0.3);
+      await page.evaluate(async()=>{for(;;){__release(1);if(activeProgressive?.complete)return;await new Promise(r=>setTimeout(r,5));}});
+      const at=await page.evaluate(()=>{const t=narrationTime();audio.onerror();return t;});
+      await handedOver(page);await until(page,()=>!audio.paused);
+      const time=await page.evaluate(()=>audio.currentTime);
+      assert.ok(time>=at-0.05&&time<at+1,'fallback after completion keeps the position, got '+time+' for '+at);
+    }finally{await context.close();}
+  }
+
+  // A handover at the very end of the chapter finishes once instead of clamping and replaying the last moment.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+      await page.evaluate(async()=>{for(;;){__release(1);if(activeProgressive?.complete)return;await new Promise(r=>setTimeout(r,5));}});
+      await page.evaluate(()=>{window.__fullPlays=0;audio.addEventListener('play',()=>{if(url&&audio.getAttribute('src')===url)__fullPlays++;});
+        narrationSeek(activeProgressive.preparedSeconds());});
+      await until(page,()=>$('status').textContent==='Chapter finished');
+      await page.waitForTimeout(400);
+      const after=await page.evaluate(()=>({plays:__fullPlays,paused:audio.paused,status:$('status').textContent,saved:savedSeconds(chapter.id),active:activeProgressive,generating}));
+      assert.deepEqual(after,{plays:0,paused:true,status:'Chapter finished',saved:0,active:null,generating:false});
     }finally{await context.close();}
   }
   console.log('narration-progressive browser tests passed');

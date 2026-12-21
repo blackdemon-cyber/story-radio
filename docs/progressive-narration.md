@@ -31,6 +31,16 @@ The full-chapter path is unchanged. It is used when:
 - If a segment cannot be opened, playback waits for the full recording and continues from the same
   position (it does not restart from 0).
 - Playback rate is applied to every segment and to the full recording.
+- A pause from outside the controller is an explicit pause. This includes the audio controls, media
+  keys, an OS interruption and a voice preview. The controller's own pauses (loading, buffering,
+  fallback and segment end) are not. A preview started while a chapter prepares prevents an early
+  start, as on the full-chapter path.
+- A seek past prepared audio stops the current segment at once and resumes exactly at the target.
+- A pause or seek made while the full recording loads is applied once it is ready.
+- A handover at the very end of the chapter finishes the chapter once, without replaying its last
+  moment.
+- The audio element's own timeline shows the current segment. Seeking on it stays within that
+  segment, and the saved position is still the chapter position.
 
 ## Start policy
 
