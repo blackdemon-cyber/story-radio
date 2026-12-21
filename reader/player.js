@@ -60,11 +60,16 @@ const writes=new Map(), failures=new Map(), chapterBaselines=new Map(), activeCh
 let editingSession=false;
 // A separate key per window and chapter prevents one writer clearing another's recovery.
 const draftJournalPrefix='sr-draft-journal-v1:', draftJournalSession=crypto.randomUUID();
+// Set only once this window holds its session lock. Journals without the marker (earlier builds, or a window whose
+// lock request failed) can never be proven closed by finding the lock free, so they are treated as ownership unknown.
+const draftOwnerProtocol='session-lock-v1';
+let draftLockHeld=false;
 const journalKey=id=>draftJournalPrefix+draftJournalSession+':'+id;
 function journalDraft(id,entry){
   try{
     localStorage.setItem(journalKey(id),JSON.stringify({id,label:entry.label,bookTitle:entry.bookTitle,
-      chapterTitle:entry.chapterTitle,cast:entry.cast,narrator:entry.narrator,content:entry.content,at:Date.now()}));
+      chapterTitle:entry.chapterTitle,cast:entry.cast,narrator:entry.narrator,content:entry.content,at:Date.now(),
+      ...(draftLockHeld?{owner:draftOwnerProtocol}:{})}));
     return true;
   }catch{return false;}
 }
@@ -80,7 +85,7 @@ const draftSessionLockPrefix='sr-draft-session:', draftHeartbeatPrefix='sr-draft
 const draftHeartbeatInterval=15*1000, draftHeartbeatFresh=2*60*1000;
 const draftLocks=(()=>{try{const l=navigator.locks;return l&&typeof l.request==='function'&&typeof l.query==='function'?l:null;}catch{return null;}})();
 if(draftLocks){
-  try{draftLocks.request(draftSessionLockPrefix+draftJournalSession,{mode:'exclusive'},()=>new Promise(()=>{})).catch(()=>{});}catch{}
+  try{draftLocks.request(draftSessionLockPrefix+draftJournalSession,{mode:'exclusive'},()=>{draftLockHeld=true;return new Promise(()=>{});}).catch(()=>{});}catch{}
 }
 function draftHeartbeat(){try{localStorage.setItem(draftHeartbeatPrefix+draftJournalSession,String(Date.now()));}catch{}}
 draftHeartbeat();setInterval(draftHeartbeat,draftHeartbeatInterval);
@@ -105,6 +110,10 @@ async function draftSessionState(session){
   }
   return recent?'maybe-open':'unknown';
 }
+async function journalState(key,draft){
+  const state=await draftSessionState(journalSession(key));
+  return state==='closed'&&draft?.owner!==draftOwnerProtocol?'unknown':state;
+}
 const sameDraftContent=(a,b)=>!!a&&!!b&&a.text===b.text&&JSON.stringify(a.ranges||[])===JSON.stringify(b.ranges||[]);
 async function storedChapterContent(id){
   return chapterContent(await result(db.transaction('texts').objectStore('texts').get(id)));
@@ -124,7 +133,7 @@ async function showJournalRecovery(){
     for(const key of keys){
       if(!key.startsWith(draftJournalPrefix)||key.startsWith(draftJournalPrefix+draftJournalSession+':'))continue;
       const found=readJournal(key);if(!found)continue;
-      const state=await draftSessionState(journalSession(key));
+      const state=await journalState(key,found.draft);
       if(state==='open'){elsewhere++;continue;}
       let saved=false;
       try{saved=sameDraftContent(found.draft.content,await storedChapterContent(found.draft.id));}catch{}
@@ -158,7 +167,7 @@ function journalRecoveryRow({key,raw,draft,state,saved}){
   title.textContent=draft.label+' · '+at+(saved?' · text matches saved chapter':'');
   info.textContent=state==='closed'?'The window that wrote this draft has closed without clearing it.'+match:
     state==='maybe-open'?'This draft may still be open in another window. You can recover a copy as a separate book; the recovery copy is kept.'+match:
-    'This browser cannot confirm that the window which wrote this draft has closed, so the recovery copy cannot be discarded here. You can recover a copy as a separate book; the recovery copy is kept.'+match;
+    'Story Radio cannot confirm that the window which wrote this draft has closed (for example, it came from an earlier version or this browser lacks window locks), so the recovery copy is kept and cannot be discarded here. You can recover it as a separate book; keep important work safe with export or bookshelf backup.'+match;
   preview.readOnly=true;preview.value=draft.content.text;preview.setAttribute('aria-label','Recovery draft text');
   restore.type=discard.type='button';restore.textContent='Recover as separate book';discard.textContent='Discard recovery copy';
   discard.disabled=state!=='closed';
@@ -170,7 +179,7 @@ function journalRecoveryRow({key,raw,draft,state,saved}){
 async function journalRemovable(key,raw){
   const current=readJournal(key);
   if(!current||current.raw!==raw)return {ok:false,reason:'This recovery copy changed. It was kept and the list has been refreshed.'};
-  const state=await draftSessionState(journalSession(key));
+  const state=await journalState(key,current.draft);
   if(state==='open')return {ok:false,reason:'This draft is open in another window. It was kept.'};
   if(state==='maybe-open')return {ok:false,reason:'This draft may still be open in another window. It was kept.'};
   if(state!=='closed')return {ok:false,reason:'This browser cannot confirm that the window which wrote this draft has closed. It was kept.'};
@@ -184,7 +193,7 @@ async function removeJournalLocked(key,raw){
   try{
     return await draftLocks.request(draftSessionLockPrefix+session,{mode:'exclusive',ifAvailable:true},lock=>{
       if(!lock||draftHeartbeatRecent(session))return false;
-      if(localStorage.getItem(key)!==raw)return false;
+      if(localStorage.getItem(key)!==raw||readJournal(key)?.draft.owner!==draftOwnerProtocol)return false;
       localStorage.removeItem(key);return true;
     });
   }catch{return false;}
@@ -217,7 +226,11 @@ async function recoverJournal(key,raw,draft,restore,discard){
 async function recoverJournalNow(key,raw,draft,restore,discard){
   const current=readJournal(key);
   if(!current||current.raw!==raw){$('sr-recovery-status').textContent='This recovery copy changed or was already recovered. The list has been refreshed.';void showJournalRecovery();return;}
-  if(await draftSessionState(journalSession(key))==='open'){$('sr-recovery-status').textContent='This draft is open in another window. It was kept.';void showJournalRecovery();return;}
+  if(await journalState(key,current.draft)==='open'){$('sr-recovery-status').textContent='This draft is open in another window. It was kept.';void showJournalRecovery();return;}
+  // Carry over the earlier draft too. Anything that cannot be carried over faithfully keeps the source copy.
+  const stored=draft.content.previous;
+  const previous=stored&&typeof stored.text==='string'&&stored.ranges===undefined?{text:stored.text,ranges:[]}:stored;
+  const previousOk=previous==null||validDraftContent(previous);
   const release=beginLibraryOperation('draft recovery');if(!release)return;
   restore.disabled=discard.disabled=true;
   try{
@@ -229,15 +242,19 @@ async function recoverJournalNow(key,raw,draft,restore,discard){
     const tx=db.transaction(['books','shelf','texts'],'readwrite');
     const done=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error);});
     tx.objectStore('books').add(metadata(recovered));tx.objectStore('shelf').add({id:recovered.id,title:recovered.title});
-    tx.objectStore('texts').add({text:draft.content.text,ranges:draft.content.ranges,previous:null},c.id);
+    tx.objectStore('texts').add({text:draft.content.text,ranges:draft.content.ranges,
+      previous:previousOk&&previous?{text:previous.text,ranges:previous.ranges}:null},c.id);
     await done;
     books=await result(db.transaction('shelf').objectStore('shelf').getAll());
-    // The text is now in a separate book. The copy is removed only when its window is demonstrably closed.
-    const removed=(await journalRemovable(key,raw)).ok&&await removeJournalLocked(key,raw);
+    // The text is now in a separate book. The copy is removed only when its window is demonstrably closed
+    // and everything in it was carried over.
+    const removed=previousOk&&(await journalRemovable(key,raw)).ok&&await removeJournalLocked(key,raw);
     $('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));$('books').value=book.id;
     document.dispatchEvent(new Event('sr-library-selection'));
     await showJournalRecovery();
-    $('sr-recovery-status').textContent='Recovered as a separate book in your library.'+(removed?'':' The recovery copy was kept because this browser cannot confirm that the window which wrote it has closed.');
+    $('sr-recovery-status').textContent='Recovered as a separate book in your library.'+(removed?'':!previousOk?
+      ' Its earlier draft could not be read, so the recovery copy was kept.':
+      ' The recovery copy was kept because this browser cannot confirm that the window which wrote it has closed. Recovering it again creates another copy.');
   }catch{$('sr-recovery-status').textContent='Recovery could not finish. The recovery copy was not intentionally removed.';void showJournalRecovery();}
   finally{release();}
 }

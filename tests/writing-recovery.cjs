@@ -146,6 +146,8 @@ async function crossWindowJournals(browser){
     });
     await a.waitForFunction(()=>failures.get(chapter.id)?.conflict);
     const aKey=await a.evaluate(()=>journalKey(chapter.id));
+    // The journal is marked with the ownership protocol because A held its lock when writing it.
+    assert.equal(await a.evaluate(k=>JSON.parse(localStorage.getItem(k)).owner,aKey),'session-lock-v1');
     // Window C opens while A is alive: A's draft is not offered as interrupted and cannot be discarded.
     const c=await open(context);
     await c.waitForFunction(()=>!$('sr-recovery-elsewhere').hidden);
@@ -193,7 +195,7 @@ async function crossWindowJournals(browser){
     const sameKey=await c.evaluate(async()=>{
       const stored=chapterContent(await result(db.transaction('texts').objectStore('texts').get(chapter.id)));
       const k='sr-draft-journal-v1:closed-session:'+chapter.id;
-      localStorage.setItem(k,JSON.stringify({id:chapter.id,label:'Same',content:{text:stored.text,ranges:stored.ranges||[],previous:{text:'Older draft',ranges:[]}},at:Date.now()}));
+      localStorage.setItem(k,JSON.stringify({id:chapter.id,label:'Same',bookTitle:'Same book',content:{text:stored.text,ranges:stored.ranges||[],previous:{text:'Older draft',ranges:[]}},at:Date.now(),owner:'session-lock-v1'}));
       await showJournalRecovery();return k;
     });
     assert.match(await c.locator('#sr-recovery-list summary').textContent(),/text matches saved chapter/);
@@ -217,6 +219,39 @@ async function crossWindowJournals(browser){
     await c.evaluate(()=>$('sr-recovery-list').querySelector('button').click());
     await c.waitForFunction(()=>$('sr-recovery-status').textContent.startsWith('Recovered as a separate book'));
     assert.equal(await c.evaluate(k=>localStorage.getItem(k),sameKey),null);
+    // After reopening, the recovered book holds both the chapter text and the earlier draft from the copy.
+    await c.reload();await c.waitForFunction(()=>window.srLibraryReady);
+    const reopened=await c.evaluate(async()=>{const b=books.find(b=>b.title==='Same book (recovered draft)');await selectBook(b.id);return [chapter.previous?.text,!$('restoreDraft').hidden];});
+    assert.deepEqual(reopened,['Older draft',true]);
+
+    // A copy without the ownership mark (earlier build, or failed lock request) is never treated as closed,
+    // even though nobody holds its lock. Discard and recovery keep it.
+    const legacy=await c.evaluate(async()=>{
+      const k='sr-draft-journal-v1:unmarked-session:'+chapter.id;
+      localStorage.setItem(k,JSON.stringify({id:chapter.id,label:'Unmarked',content:{text:'Unmarked draft',ranges:[]},at:Date.now()}));
+      await showJournalRecovery();
+      const row=[...$('sr-recovery-list').children].find(r=>r.querySelector('summary').textContent.startsWith('Unmarked'));
+      const info=row.querySelector('p').textContent,disabled=row.querySelectorAll('button')[1].disabled;
+      const confirmBefore=window.confirm;window.confirm=()=>true;
+      try{await discardJournal(k,localStorage.getItem(k));}finally{window.confirm=confirmBefore;}
+      const afterDiscard=localStorage.getItem(k)!==null,locked=await removeJournalLocked(k,localStorage.getItem(k));
+      const before=books.length;row.querySelector('button').click();
+      for(let i=0;i<50&&books.length===before;i++)await new Promise(r=>setTimeout(r,100));
+      return [info,disabled,afterDiscard,locked,books.length-before,localStorage.getItem(k)!==null,$('sr-recovery-status').textContent];
+    });
+    assert.match(legacy[0],/cannot confirm/);assert.deepEqual(legacy.slice(1,6),[true,true,false,1,true]);
+    assert.match(legacy[6],/recovery copy was kept.*creates another copy/);
+    // A copy whose earlier draft cannot be read is recovered, but the copy is kept.
+    const damaged=await c.evaluate(async()=>{
+      const k='sr-draft-journal-v1:damaged-session:'+chapter.id;
+      localStorage.setItem(k,JSON.stringify({id:chapter.id,label:'Damaged',content:{text:'Main text',ranges:[],previous:{text:'Old',ranges:[{start:0,end:99,name:'x'}]}},at:Date.now(),owner:'session-lock-v1'}));
+      await showJournalRecovery();
+      const row=[...$('sr-recovery-list').children].find(r=>r.querySelector('summary').textContent.startsWith('Damaged'));
+      const before=books.length;row.querySelector('button').click();
+      for(let i=0;i<50&&books.length===before;i++)await new Promise(r=>setTimeout(r,100));
+      return [books.length-before,localStorage.getItem(k)!==null,$('sr-recovery-status').textContent];
+    });
+    assert.deepEqual(damaged.slice(0,2),[1,true]);assert.match(damaged[2],/earlier draft could not be read/);
     await c.close();
   }finally{await context.close();}
 }
