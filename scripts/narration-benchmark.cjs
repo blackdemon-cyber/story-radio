@@ -62,6 +62,8 @@ async function run(browser,mode,index){
   await page.evaluate(()=>{__bench.t0=performance.now();$('play').click();});
   // Done when generation has finished and the full recording is attached.
   await page.waitForFunction(()=>!generating&&url&&!activeProgressive&&audio.readyState>=1,null,{timeout:60*60*1000,polling:100});
+  // The first "playing" event can follow the attach by a moment; wait briefly so it is recorded.
+  await page.waitForFunction(()=>__bench.firstSpeech!==null,null,{timeout:10000,polling:50}).catch(()=>{});
   clearInterval(sampler);peak=Math.max(peak,rssKb());
   const r=await page.evaluate(()=>{
     const b=__bench,end=performance.now()-b.t0;
