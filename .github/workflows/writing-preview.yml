@@ -35,6 +35,31 @@ jobs:
           printf '@echo off\r\ncd /d "%%~dp0"\r\npy -3 Start-Story-Radio.py\r\nif errorlevel 1 pause\r\n' > preview/Start-Story-Radio.cmd
           python -m py_compile preview/Start-Story-Radio.py
           rm -rf preview/__pycache__
+      - name: Smoke test local preview isolation and assets
+        shell: bash
+        run: |
+          python preview/Start-Story-Radio.py --no-browser > /tmp/sr-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..15}; do curl -fsS http://127.0.0.1:18731/ -o /tmp/sr-preview.html && break; sleep 1; done
+          python - <<'PY'
+          from urllib.request import urlopen
+          from urllib.error import HTTPError
+          base = 'http://127.0.0.1:18731/'
+          with urlopen(base, timeout=10) as response:
+              html = response.read().decode('utf-8')
+              policy = response.headers['Content-Security-Policy']
+              assert 'supabase.co' not in policy
+              assert "connect-src 'self' blob:" in policy
+              assert response.headers['Cross-Origin-Embedder-Policy'] == 'require-corp'
+              assert 'src="account.js"' not in html and 'src="google-auth.js"' not in html
+              assert 'id="sr-history"' in html and 'id="sr-focus-toggle"' in html
+          with urlopen(base+'player.js', timeout=10) as response:
+              assert response.headers.get_content_type() == 'text/javascript'
+          with urlopen(base+'ort-wasm-simd-threaded.jsep.wasm', timeout=10) as response:
+              assert response.headers.get_content_type() == 'application/wasm'
+              assert response.read(4) == b'\x00asm'
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: story-radio-writing-guest-preview

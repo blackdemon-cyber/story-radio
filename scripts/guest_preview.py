@@ -3,6 +3,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import webbrowser
+import sys
 
 ROOT = Path(__file__).resolve().parent / "reader"
 PORT = 18731
@@ -10,6 +11,8 @@ POLICY = (ROOT / "security-policy.txt").read_text(encoding="utf-8").strip().repl
     " https://uguxkbjscjnsfuyzlbwh.supabase.co", ""
 )
 class PreviewHandler(SimpleHTTPRequestHandler):
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json'}
+
     def do_GET(self):
         if self.headers.get("Host") != f"127.0.0.1:{PORT}":
             self.send_error(403)
@@ -40,7 +43,8 @@ if __name__ == "__main__":
         url = f"http://127.0.0.1:{PORT}/"
         print("Story Radio guest preview:", url, flush=True)
         print("Keep this window open. Press Ctrl+C to stop.", flush=True)
-        webbrowser.open(url)
+        if '--no-browser' not in sys.argv:
+            webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

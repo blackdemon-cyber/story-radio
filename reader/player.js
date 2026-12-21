@@ -146,7 +146,7 @@ function buildChapterRecord(stored,entry){
 }
 function refreshHistory(){
   const select=$('sr-version-select'),previous=select.value;
-  const history=chapter?.history||[];
+  const history=Array.isArray(chapter?.history)?chapter.history:[];
   select.replaceChildren(...history.map((v,i)=>new Option(new Date(v.at).toLocaleString()+' · '+v.text.length+' characters',String(i))));
   if(previous!==''&&Number(previous)<history.length)select.value=previous;
   $('sr-version-preview').value=history[Number(select.value)]?.text||'';
@@ -547,7 +547,6 @@ function setWritingFocus(active){
 }
 $('sr-focus-toggle').onclick=()=>setWritingFocus($('sr-focus-toggle').getAttribute('aria-pressed')!=='true');
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sr-main').dataset.srCurrent==='write'&&$('sr-focus-toggle').getAttribute('aria-pressed')==='true'){event.preventDefault();setWritingFocus(false);}});
-$('text').addEventListener('input',refreshWritingTools);
 $('text').addEventListener('sr-writing-restored',refreshWritingTools);
 $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
   let start=0,tail=0;
@@ -562,7 +561,7 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
   const end=old.length-tail;
   chapter.ranges=shiftWritingRanges(chapter.ranges||[],start,end,shift);
   if(!next.trim() || (old && removed===old.length))localWrite('time-'+chapter.id,0);
-  chapter.text=next;saveText();if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();};
+  chapter.text=next;saveText();refreshWritingTools();if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;

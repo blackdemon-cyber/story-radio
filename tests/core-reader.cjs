@@ -132,6 +132,15 @@ module.exports=async function checkCoreReader(browser){
     assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'false');
     await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
     assert.equal(await page.locator('#sr-writing-goal').inputValue(),'100');
+    await page.evaluate(()=>{
+      $('text').value='One two one';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+    });
+    await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[$('sr-word-count').textContent,$('sr-char-count').textContent,$('sr-goal-progress').textContent]),['3 words','11 characters','3 / 100 words (3%)']);
+    await page.evaluate(()=>{$('sr-find-query').value='one';$('sr-replace-text').value='three';});
+    page.once('dialog',d=>d.accept());
+    await page.evaluate(()=>$('sr-replace-all').click());await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,$('sr-char-count').textContent]),['One two three','One two one','13 characters']);
     // A second writer changes the current chapter after the editor loaded it.
     await page.evaluate(async()=>{
       const tx=db.transaction('texts','readwrite');
