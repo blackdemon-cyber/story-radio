@@ -41,6 +41,23 @@ function installStub(){
     StoryNarration.adaptiveDecision=s=>window.__policy==='always'&&s.bufferedSeconds>0?{play:true,reason:'test'}:real(s);
     document.addEventListener('sr-narration-state',e=>tts.events.push(e.detail.state));
     const audio=document.getElementById('audio');
+    // __holdMetadata delays "loadedmetadata" of the full recording, to act during the final handover.
+    const add=audio.addEventListener.bind(audio),remove=audio.removeEventListener.bind(audio),wrapped=new Map();tts.held=[];
+    audio.addEventListener=(type,fn,opts)=>{
+      if(type!=='loadedmetadata'||typeof fn!=='function')return add(type,fn,opts);
+      const w=e=>{if(window.__holdMetadata&&url&&audio.getAttribute('src')===url)tts.held.push(()=>fn(e));else fn(e);};
+      wrapped.set(fn,w);return add(type,w,opts);
+    };
+    audio.removeEventListener=(type,fn,opts)=>{const w=wrapped.get(fn);if(w){wrapped.delete(fn);return remove(type,w,opts);}return remove(type,fn,opts);};
+    let handler=null,handlerWrap=null;
+    Object.defineProperty(audio,'onloadedmetadata',{configurable:true,get:()=>handler,set:fn=>{
+      if(handlerWrap)remove('loadedmetadata',handlerWrap);
+      handler=typeof fn==='function'?fn:null;
+      handlerWrap=handler&&(e=>{if(window.__holdMetadata&&url&&audio.getAttribute('src')===url)tts.held.push(()=>handler?.(e));else handler(e);});
+      if(handlerWrap)add('loadedmetadata',handlerWrap);
+    }});
+    tts.metadataListeners=()=>wrapped.size;
+    window.__releaseMetadata=()=>{window.__holdMetadata=false;for(const f of tts.held.splice(0))f();};
     audio.addEventListener('play',()=>tts.plays++);
     audio.addEventListener('timeupdate',()=>{
       const t=typeof narrationTime==='function'?narrationTime():null;
@@ -105,6 +122,20 @@ function assertContinuous(timeline,label){
     assert.ok(step<1.2,label+': position jumped from '+timeline[i-1]+' to '+timeline[i]);
   }
 }
+
+const completeWhilePlaying=async page=>{
+  await start(page);await release(page,2);
+  await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
+  await page.evaluate(async()=>{for(;;){__release(1);if(activeProgressive?.complete)return;await new Promise(r=>setTimeout(r,5));}});
+  // Precondition: generation is complete while a segment is still playing (the handover has not begun).
+  assert.equal(await page.evaluate(()=>!activeProgressive.handedOff&&!audio.paused&&String(activeProgressive.segUrl).startsWith('blob:')),true,'segment still playing at completion');
+};
+const addSecondChapter=page=>page.evaluate(async()=>{
+  const first=chapter.id;$('add').click();
+  $('text').value='Short second chapter.';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+  await new Promise(r=>setTimeout(r,300));await selectChapter(first);view(false);localStorage.removeItem('radio:time-'+chapter.id);
+  const real=selectChapter;window.__selects=0;window.selectChapter=async id=>{__selects++;return real(id);};
+});
 
 module.exports=async browser=>{
   // Setting off (the default): the unchanged full-chapter path. Its WAV is the reference recording.
@@ -451,19 +482,90 @@ module.exports=async browser=>{
     }finally{await context.close();}
   }
 
-  // A handover at the very end of the chapter finishes once instead of clamping and replaying the last moment.
+  // A seek to the end after completion is a requested position: it plays the last moment like the
+  // full-chapter path and ends the chapter once.
   {
     const {context,page}=await open(browser);
     try{
-      await start(page);await release(page,2);
-      await until(page,()=>activeProgressive?.started&&!audio.paused&&!activeProgressive.loading);
-      await page.evaluate(async()=>{for(;;){__release(1);if(activeProgressive?.complete)return;await new Promise(r=>setTimeout(r,5));}});
-      await page.evaluate(()=>{window.__fullPlays=0;audio.addEventListener('play',()=>{if(url&&audio.getAttribute('src')===url)__fullPlays++;});
+      await completeWhilePlaying(page);
+      await page.evaluate(()=>{window.__ends=0;new MutationObserver(()=>{if($('status').textContent==='Chapter finished')__ends++;}).observe($('status'),{childList:true,characterData:true,subtree:true});
         narrationSeek(activeProgressive.preparedSeconds());});
       await until(page,()=>$('status').textContent==='Chapter finished');
       await page.waitForTimeout(400);
-      const after=await page.evaluate(()=>({plays:__fullPlays,paused:audio.paused,status:$('status').textContent,saved:savedSeconds(chapter.id),active:activeProgressive,generating}));
-      assert.deepEqual(after,{plays:0,paused:true,status:'Chapter finished',saved:0,active:null,generating:false});
+      const after=await page.evaluate(()=>({ends:__ends,paused:audio.paused,saved:savedSeconds(chapter.id),active:activeProgressive,generating}));
+      assert.deepEqual(after,{ends:1,paused:true,saved:0,active:null,generating:false});
+    }finally{await context.close();}
+  }
+
+  // Handover requested at the end, then a seek back while the recording loads: the latest target wins and
+  // the chapter neither resets nor advances.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await addSecondChapter(page);
+      await completeWhilePlaying(page);
+      await page.evaluate(()=>{window.__holdMetadata=true;narrationSeek(activeProgressive.preparedSeconds());narrationSeek(1.0);});
+      await until(page,()=>__tts.held.length>0);
+      await page.evaluate(()=>__releaseMetadata());
+      await until(page,()=>__selects>0||(!generating&&url&&!activeProgressive&&!audio.paused));
+      const after=await page.evaluate(()=>({time:audio.currentTime,status:$('status').textContent,selects:__selects}));
+      assert.ok(after.time>=0.95&&after.time<1.6,'continues from the seek back, got '+after.time);
+      assert.notEqual(after.status,'Chapter finished');assert.equal(after.selects,0);
+    }finally{await context.close();}
+  }
+
+  // A paused seek past the end during the handover stays paused at the end, with no auto-advance.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await addSecondChapter(page);
+      await completeWhilePlaying(page);
+      await page.evaluate(()=>{window.__holdMetadata=true;narrationSeek(activeProgressive.preparedSeconds()+5);activeProgressive.toggle();window.__playsAtPause=__tts.plays;});
+      await until(page,()=>__tts.held.length>0);
+      await page.evaluate(()=>__releaseMetadata());
+      await until(page,()=>__selects>0||(!generating&&url&&!activeProgressive&&audio.readyState>=1));await page.waitForTimeout(500);
+      const after=await page.evaluate(()=>({paused:audio.paused,plays:__tts.plays-__playsAtPause,status:$('status').textContent,selects:__selects,nearEnd:audio.duration-audio.currentTime}));
+      assert.equal(after.paused,true);assert.equal(after.plays,0);assert.equal(after.selects,0,'no auto-advance while paused');
+      assert.equal(after.status,'Ready to play');assert.ok(after.nearEnd>0&&after.nearEnd<=0.15);
+    }finally{await context.close();}
+  }
+
+  // Stop and a new generation during the final load: the stale handover releases its segment and its
+  // late metadata changes nothing in the new generation.
+  {
+    const {context,page}=await open(browser);
+    try{
+      await completeWhilePlaying(page);
+      await page.evaluate(()=>{window.__oldSegment=activeProgressive.segUrl;window.__holdMetadata=true;narrationSeek(1.0);});
+      await until(page,()=>__tts.held.length>0);
+      const result=await page.evaluate(async()=>{
+        const other=[...$('voice').options].find(o=>o.value!==$('voice').value&&!o.value.startsWith('android:'));
+        $('voice').value=other.value;$('voice').onchange();
+        await new Promise(r=>setTimeout(r,50));
+        const listeners=__tts.metadataListeners();
+        const revoked=await fetch(__oldSegment).then(()=>false,()=>true);
+        window.__read=read();
+        await new Promise(r=>{const w=()=>activeProgressive?r():setTimeout(w,5);w();});
+        const fresh=activeProgressive;
+        __releaseMetadata();await new Promise(r=>setTimeout(r,200));
+        return {revoked,same:activeProgressive===fresh,generating,src:audio.getAttribute('src'),status:$('status').textContent,listeners};
+      });
+      assert.deepEqual(result,{revoked:true,same:true,generating:true,src:null,status:result.status,listeners:0});
+      assert.notEqual(result.status,'Chapter finished');assert.notEqual(result.status,'Ready to play');
+      await releaseAll(page);await handedOver(page);
+    }finally{await context.close();}
+  }
+  // Full-chapter path: stop during the recording load cancels the pending wait (no listener is left behind).
+  {
+    const {context,page}=await open(browser,{progressive:false});
+    try{
+      await page.evaluate(()=>{window.__holdMetadata=true;});
+      await start(page);await releaseAll(page).catch(()=>{});
+      await until(page,()=>__tts.held.length>0);
+      const left=await page.evaluate(async()=>{const before=__tts.metadataListeners();stop();await new Promise(r=>setTimeout(r,20));
+        const after=__tts.metadataListeners();__releaseMetadata();await new Promise(r=>setTimeout(r,100));
+        return {before,after,src:audio.getAttribute('src'),status:$('status').textContent};});
+      assert.deepEqual(left,{before:1,after:0,src:null,status:'Ready to listen'});
     }finally{await context.close();}
   }
   console.log('narration-progressive browser tests passed');

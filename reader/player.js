@@ -516,7 +516,7 @@ function stop(){
   checkpoint();
   if(activeProgressive){activeProgressive.dispose();activeProgressive=null;announceNarration('stopped',null);}
   playingChapter=null;
-  sequence++;probe++;generating=false;$('hint').textContent='';
+  sequence++;probe++;generating=false;$('hint').textContent='';cancelMetadataWait();
   if(worker){worker.terminate();worker=null;}
   audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();
   if(url) URL.revokeObjectURL(url);url=null;readyKey='';status('Ready to listen');$('play').textContent='Read aloud';
@@ -933,6 +933,19 @@ function announceNarration(state,p=activeProgressive){
   document.dispatchEvent(new CustomEvent('sr-narration-state',{detail:{state,chapterTime:p?.started?p.time():null,
     preparedSeconds:p?p.preparedSeconds():0,estimatedTotalSeconds:null}}));
 }
+// One metadata wait at a time for the shared <audio> element: a newer wait, stop() or a new generation
+// resolves an older one as 'stale', so no load is left waiting on handlers that will never run.
+let pendingMetadata=null;
+function cancelMetadataWait(){if(pendingMetadata)pendingMetadata();}
+function waitForMetadata(){
+  cancelMetadataWait();
+  return new Promise(resolve=>{
+    const done=r=>{audio.removeEventListener('loadedmetadata',ready);audio.removeEventListener('error',failed);if(pendingMetadata===cancel)pendingMetadata=null;resolve(r);};
+    const ready=()=>done('ready'),failed=()=>done('error'),cancel=()=>done('stale');
+    pendingMetadata=cancel;audio.addEventListener('loadedmetadata',ready);audio.addEventListener('error',failed);
+    if(audio.readyState>=1)ready();
+  });
+}
 function pauseNarration(){
   // A voice preview pauses progressive playback through the controller, so it does not resume by itself.
   if(!activeProgressive?.started||!activeProgressive.want)return false;
@@ -946,7 +959,6 @@ function createProgressive({ticket,groups,rateInfo,attach}){
   // owned: this controller belongs to the current generation. live: it also still drives the audio element.
   const owned=()=>ticket===sequence&&activeProgressive===p;
   const live=()=>owned()&&!p.handedOff;
-  let cancelWait=null;
   p.preparedSeconds=()=>p.layout.length?p.layout[p.layout.length-1].pauseEnd/p.hz:0;
   p.time=()=>{
     if(p.handedOff)return p.target;
@@ -976,15 +988,7 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     }
   }
   // Every load, seek, fallback and handover invalidates earlier loads and their pending waits.
-  function invalidate(){p.loadToken++;if(cancelWait)cancelWait();}
-  function waitMetadata(){
-    return new Promise(resolve=>{
-      const done=r=>{audio.removeEventListener('loadedmetadata',ready);audio.removeEventListener('error',failed);if(cancelWait===cancel)cancelWait=null;resolve(r);};
-      const ready=()=>done('ready'),failed=()=>done('error'),cancel=()=>done('stale');
-      cancelWait=cancel;audio.addEventListener('loadedmetadata',ready);audio.addEventListener('error',failed);
-      if(audio.readyState>=1)ready();
-    });
-  }
+  function invalidate(){p.loadToken++;cancelMetadataWait();}
   // Stop audible segment playback and release the segment.
   function detach(){
     p.seg=null;p.loading=false;audio.onended=null;audio.onerror=null;
@@ -1020,7 +1024,7 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     p.loading=true;p.buffering=false;p.pending=null;p.lastTime=t;p.seg=range;p.segUrl=next;
     audio.onended=()=>segmentEnded(token);audio.onerror=null;audio.src=next;
     if(old)URL.revokeObjectURL(old); // The element no longer refers to the previous segment.
-    const loaded=await waitMetadata();
+    const loaded=await waitForMetadata();
     if(loaded==='stale'||!live()||token!==p.loadToken)return;
     if(loaded==='error'){fallback(t);return;}
     // A later decoding or source error falls back from the current position.
@@ -1032,7 +1036,7 @@ function createProgressive({ticket,groups,rateInfo,attach}){
   function segmentEnded(token){
     if(!live()||token!==p.loadToken||!p.seg)return;
     const end=p.seg.endSample/p.hz;p.lastTime=end;
-    if(p.complete)handoff(end);
+    if(p.complete)handoff(end,p.seg.to===total);
     else if(p.seg.to<p.layout.length)void playFrom(end);
     else setBuffering(end);
   }
@@ -1041,14 +1045,14 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     p.failed=true;p.buffering=true;p.pending=t;p.lastTime=t;showState();
     if(p.complete)handoff(t);
   }
-  function handoff(t){
+  // natural: the last segment played to the end of the chapter. A seek during the handover clears it,
+  // and attach() applies the latest target and pause intent once the recording is ready.
+  function handoff(t,natural=false){
     if(!live())return;
     invalidate();
     const old=p.segUrl;p.segUrl=null;p.seg=null;p.loading=false;p.buffering=false;audio.onended=null;audio.onerror=null;
-    p.handedOff=true;p.target=t;p.pending=null;p.lastTime=t;p.clips=[];
-    // At the end of the chapter, finish once instead of replaying its last moment.
-    const finished=p.layout.length===total&&t>=p.preparedSeconds()-0.05;
-    attach(p.recording,{progressive:p,finished,time:()=>p.target,autoplay:()=>p.want})
+    p.handedOff=true;p.target=t;p.natural=natural;p.pending=null;p.lastTime=t;p.clips=[];
+    attach(p.recording,{progressive:p,natural:()=>p.natural,time:()=>p.target,autoplay:()=>p.want})
       .catch(e=>{if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}})
       .finally(()=>{if(old)URL.revokeObjectURL(old);});
   }
@@ -1089,7 +1093,7 @@ function createProgressive({ticket,groups,rateInfo,attach}){
   };
   p.seek=t=>{
     t=Math.max(0,t);
-    if(p.handedOff){if(owned())p.target=t;return;}
+    if(p.handedOff){if(owned()){p.target=t;p.natural=false;}return;}
     if(!live())return;
     if(p.complete){handoff(t);return;}
     if(p.failed){p.pending=p.lastTime=t;return;}
@@ -1118,17 +1122,25 @@ async function read(){
     if(!audio.paused){audio.pause();return;}
     try{await audio.play();}catch{status('Tap Play on the audio controls.');}return;
   }
-  ++probe;const ticket=++sequence, groups=spokenGroups(), parts=[];
+  ++probe;const ticket=++sequence, groups=spokenGroups(), parts=[];cancelMetadataWait();
   if(!groups.length){status('Add a spoken line to this chapter.');return;}
   generating=true;$('play').textContent='Cancel preparation';
   // Attach the full-chapter recording. Used by both paths. For a progressive handover the controller keeps
   // the latest position and pause intent until the recording is ready, then this applies them.
-  async function chapterEnded(){
-    localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
-    const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
-    if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
-      if(await selectChapter(next.id))read();
-    }
+  // Runs once per completed play-through of this generation's recording; advance=false finishes without
+  // moving to the next chapter (playback was paused when the chapter ended).
+  let ending=false;
+  async function chapterEnded(advance=true){
+    if(ending||ticket!==sequence||!url||audio.getAttribute('src')!==url)return;
+    ending=true;
+    try{
+      localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
+      if(!advance){$('play').textContent='Play';return;}
+      const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
+      if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
+        if(await selectChapter(next.id))read();
+      }
+    }finally{ending=false;}
   }
   async function attach(recording,start){
     if(ticket!==sequence)return;
@@ -1136,15 +1148,19 @@ async function read(){
     $('hint').textContent='';
     url=URL.createObjectURL(recording);readyKey=key;audio.src=url;audio.playbackRate=Number($('speed').value);
     if(!handover){status('Ready to play');endPreparation();generating=false;$('play').textContent='Play';}
-    await new Promise((ok,no)=>{audio.onloadedmetadata=ok;audio.onerror=()=>no(Error('Cannot open chapter recording'));if(audio.readyState>=1)ok();});
-    if(ticket!==sequence)return;
+    const loaded=await waitForMetadata();
+    if(loaded==='stale'||ticket!==sequence)return;
+    if(loaded==='error')throw Error('Cannot open chapter recording');
     if(handover){endPreparation();generating=false;}
     playingChapter=chapter.id;
-    audio.currentTime=start.finished?0:Math.min(start.time(),Math.max(0,audio.duration-.1));
-    audio.onended=chapterEnded;
+    // Only a natural end with no later seek finishes here; any requested position, even past the end,
+    // is clamped like the full-chapter path and keeps the latest pause intent.
+    const finished=!!start.natural?.();
+    audio.currentTime=finished?0:Math.min(start.time(),Math.max(0,audio.duration-.1));
+    audio.onended=()=>chapterEnded();
     // From here the recording, not the controller, reports the chapter position.
     if(handover&&activeProgressive===start.progressive)activeProgressive=null;
-    if(start.finished){chapterEnded();return;}
+    if(finished){chapterEnded(start.autoplay());return;}
     if(!start.autoplay()){status('Ready to play');$('play').textContent='Resume';announceNarration('ready',null);return;}
     if(handover)$('play').textContent='Play';
     if(previewWorker||previewAudio){status('Chapter ready. Tap Play after your preview.');return;}

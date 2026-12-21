@@ -37,8 +37,14 @@ The full-chapter path is unchanged. It is used when:
   start, as on the full-chapter path.
 - A seek past prepared audio stops the current segment at once and resumes exactly at the target.
 - A pause or seek made while the full recording loads is applied once it is ready.
-- A handover at the very end of the chapter finishes the chapter once, without replaying its last
-  moment.
+- Only a natural end, where the last segment plays to the end of the chapter with no later seek,
+  finishes the chapter at the handover. It advances only if playback is still wanted. A requested
+  position, even past the end, is clamped like the full-chapter path and keeps the latest pause, so a
+  paused seek past the end never advances.
+- The chapter-end handler runs once per play-through of the current generation's recording.
+- One cancellable metadata wait is shared by segment loads and the full-recording load. A newer load,
+  `stop()` or a new generation cancels it, so a stale handover releases its segment URL and cannot
+  change the next generation.
 - The audio element's own timeline shows the current segment. Seeking on it stays within that
   segment, and the saved position is still the chapter position.
 
