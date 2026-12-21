@@ -121,6 +121,17 @@ module.exports=async function checkCoreReader(browser){
     await page.evaluate(()=>$('sr-version-restore').click());
     await page.waitForFunction(()=>!writes.size);
     assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,chapter.ranges[0]?.name]),['She said  and goodbye.','A newer revision','Jay']);
+    // Editor search, replacement, goals and focus preserve the existing chapter.
+    await page.evaluate(()=>{view(true);$('sr-find-query').value='goodbye';$('sr-replace-text').value='farewell';$('text').setSelectionRange(0,0);$('sr-find-next').click();});
+    assert.equal(await page.evaluate(()=>$('text').value.slice($('text').selectionStart,$('text').selectionEnd)),'goodbye');
+    await page.evaluate(()=>$('sr-replace-one').click());await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.ranges.map(r=>chapter.text.slice(r.start,r.end)),chapter.previous.text]),['She said  and farewell.',['farewell'],'She said  and goodbye.']);
+    await page.evaluate(()=>{$('sr-writing-goal').value='100';$('sr-writing-goal').onchange();$('sr-focus-toggle').click();});
+    assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'true');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'false');
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
+    assert.equal(await page.locator('#sr-writing-goal').inputValue(),'100');
     // A second writer changes the current chapter after the editor loaded it.
     await page.evaluate(async()=>{
       const tx=db.transaction('texts','readwrite');

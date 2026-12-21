@@ -129,3 +129,7 @@ textarea{min-height:13em;resize:vertical}.cast-row{margin:.5em 0}.cast-row selec
 
 /* Writing studio: save status and local recovery/history. */
 .sr-editor-status{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}.sr-editor-status #save{margin:0;color:var(--muted);font-size:.9em}#sr-history textarea,#sr-recovery textarea{min-height:7rem}#sr-recovery details{margin:.5rem 0}#sr-history button,#sr-recovery button{margin:.3em .3em .3em 0}
+
+.sr-writing-stats{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;color:var(--muted)}.sr-writing-stats #sr-word-count{margin:0}.sr-writing-stats button{margin-left:auto}#sr-goal-bar{width:100%;accent-color:var(--accent)}
+#sr-main[data-sr-current="write"].sr-focus-mode>.sr-nav,#sr-main[data-sr-current="write"].sr-focus-mode .sr-route-heading,#sr-main[data-sr-current="write"].sr-focus-mode .views,#sr-main[data-sr-current="write"].sr-focus-mode #voiceSettings,#sr-main[data-sr-current="write"].sr-focus-mode #sr-editor-context,#sr-main[data-sr-current="write"].sr-focus-mode #assignments,#sr-main[data-sr-current="write"].sr-focus-mode #sentencePanel,#sr-main[data-sr-current="write"].sr-focus-mode #sr-export{display:none!important}
+#sr-main[data-sr-current="write"].sr-focus-mode{display:block}#sr-main[data-sr-current="write"].sr-focus-mode>.sr-content{max-width:72rem;margin-inline:auto}#sr-main[data-sr-current="write"].sr-focus-mode #text{min-height:65vh}

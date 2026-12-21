@@ -1,0 +1,42 @@
+name: Build local Writing Studio guest preview
+on:
+  push:
+    branches: ['core/writing-autosave-protection']
+    paths: ['reader/**', 'scripts/prepare.py', 'scripts/guest_preview.py', '.github/workflows/writing-preview.yml', 'docs/writing-preview.md']
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  preview:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare local runtime
+        run: python scripts/prepare.py
+      - name: Assemble isolated preview
+        shell: bash
+        run: |
+          mkdir -p preview
+          cp -a reader preview/reader
+          cp scripts/guest_preview.py preview/Start-Story-Radio.py
+          cp docs/writing-preview.md preview/README.md
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('preview/reader/index.html')
+          html = path.read_text(encoding='utf-8')
+          for name in ('supabase-config.js', 'supabase-sdk/supabase.js', 'google-auth.js', 'account.js'):
+              tag = f'<script defer src="{name}"></script>'
+              assert html.count(tag) == 1
+              html = html.replace(tag, '')
+          html = html.replace('<p>Guest mode is always available. Signing in does not upload or synchronise your stories.</p>', '<p>Local guest preview. Account functions are intentionally unavailable for this test.</p>')
+          path.write_text(html, encoding='utf-8')
+          PY
+          printf '%s\n' "${GITHUB_SHA}" > preview/COMMIT.txt
+          printf '@echo off\r\ncd /d "%%~dp0"\r\npy -3 Start-Story-Radio.py\r\nif errorlevel 1 pause\r\n' > preview/Start-Story-Radio.cmd
+          python -m py_compile preview/Start-Story-Radio.py
+          rm -rf preview/__pycache__
+      - uses: actions/upload-artifact@v4
+        with:
+          name: story-radio-writing-guest-preview
+          path: preview/
+          retention-days: 14

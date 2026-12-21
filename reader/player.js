@@ -136,7 +136,7 @@ function buildChapterRecord(stored,entry){
   const now=Date.now();
   const want=entry.historyMode==='manual'||(changed&&(entry.historyMode==='restore'||!history.length||now-history[0].at>=historyInterval));
   let added=false;
-  if(want && (candidate.text.length||entry.historyMode) && JSON.stringify(candidate).length*2<=historyBytes){
+  if(want && (candidate.text.length||entry.historyMode) && JSON.stringify([{...candidate,at:now}]).length*2<=historyBytes){
     if(!history.length||JSON.stringify(historySnapshot(history[0]))!==JSON.stringify(candidate)){
       history.unshift({...candidate,at:now});added=true;
     }else if(entry.historyMode==='manual')added=true;
@@ -231,7 +231,7 @@ function writeChapter(id,entry){
       if(latest!==entry){if(latest)writeChapter(id,latest);return;}
       writes.delete(id);clearJournal(id);
       if(chapter?.id===id&&entry.historyMode==='manual')$('sr-version-status').textContent=historyAdded?'Version saved.':'Version too large to retain within the history limit.';
-      if(chapter?.id===id&&entry.historyMode==='restore')$('sr-version-status').textContent='Version restored. Previous draft retained.';
+      if(chapter?.id===id&&entry.historyMode==='restore')$('sr-version-status').textContent='Previous draft retained.';
       $('save').textContent=savedMessage();refreshHistory();
     };
   }catch(error){failed(error);}
@@ -369,6 +369,7 @@ function show(){
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
   $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;$('sr-chapter-status').textContent='';refreshChapterOrderControls();drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
+  $('sr-find-status').textContent='';refreshWritingTools();
   document.dispatchEvent(new Event('sr-library-selection'));
 }
 async function selectBook(id,preferred){
@@ -468,18 +469,8 @@ $('sr-chapter-later').onclick=()=>changeChapterOrder(1);
 $('sr-chapter-retry').onclick=()=>{if(db&&book)saveChapterOrder(book);};
 $('title').oninput=()=>{book.title=$('title').value;$('books').selectedOptions[0].text=book.title;cover();save();};
 $('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;$('editChapters').selectedOptions[0].text=chapter.title;cover();save();};
-$('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
-  let start=0,tail=0;
-  while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
-  while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
-  const removed=old.length-start-tail;
-  if(old && old!==next && (!editingSession || event?.inputType==='insertFromPaste' || (removed>1 && removed>=old.length/2))){
-    chapter.previous={text:old,ranges:chapter.ranges||[]};
-  }
-  editingSession=true;refreshDraft();
-  const shift=next.length-old.length;
-  const end=old.length-tail;
-  chapter.ranges=(chapter.ranges||[]).flatMap(r=>{
+function shiftWritingRanges(ranges,start,end,shift){
+  return ranges.flatMap(r=>{
     if(r.end<=start)return [r];
     if(r.start>=end)return [{...r,start:r.start+shift,end:r.end+shift}];
     // An edit within one line inherits that speaker. Across speakers only
@@ -491,6 +482,85 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
     if(r.end>end)return [{...r,start:end+shift,end:r.end+shift}];
     return [];
   });
+}
+function writingMatches(){
+  const q=$('sr-find-query').value;if(!q||!chapter)return [];
+  const matches=[];let i=0;
+  while((i=chapter.text.indexOf(q,i))!==-1){matches.push(i);i+=q.length;}
+  return matches;
+}
+function refreshWritingTools(){
+  if(!chapter)return;
+  const text=chapter.text,wordCount=typeof countStoryWords==='function'?countStoryWords(text):text.trim().split(/\s+/).filter(Boolean).length;
+  $('sr-char-count').textContent=text.length.toLocaleString()+' characters';
+  const goal=localRead('writing-goal-'+chapter.id,0);
+  $('sr-writing-goal').value=goal||'';
+  $('sr-goal-progress').textContent=goal?wordCount.toLocaleString()+' / '+goal.toLocaleString()+' words ('+Math.floor(wordCount/goal*100)+'%)':'Set an optional chapter word goal.';
+  const bar=$('sr-goal-bar');bar.hidden=!goal;bar.max=goal||1;bar.value=Math.min(wordCount,goal||1);
+}
+function nextWritingMatch(){
+  const q=$('sr-find-query').value,matches=writingMatches(),field=$('text');
+  if(!matches.length){$('sr-find-status').textContent=q?'No matches.':'Enter text to find.';return;}
+  const i=matches.find(x=>x>=field.selectionEnd)??matches[0];
+  field.focus();field.setSelectionRange(i,i+q.length);
+  $('sr-find-status').textContent='Match '+(matches.indexOf(i)+1)+' of '+matches.length+'.';
+}
+function replaceWritingMatches(all){
+  if(!chapter)return;
+  const q=$('sr-find-query').value,replacement=$('sr-replace-text').value,matches=writingMatches(),field=$('text');
+  if(!matches.length){$('sr-find-status').textContent=q?'No matches.':'Enter text to find.';return;}
+  let positions=matches;
+  if(!all){
+    const selected=matches.includes(field.selectionStart)&&field.selectionEnd===field.selectionStart+q.length;
+    if(!selected){nextWritingMatch();return;}
+    positions=[field.selectionStart];
+  }else if(!confirm('Replace '+matches.length+' matching occurrence(s) in this chapter?'))return;
+  if(q===replacement){$('sr-find-status').textContent='Find and replacement text are identical.';return;}
+  stop();
+  chapter.previous=historySnapshot(chapter);
+  let text=chapter.text,ranges=chapter.ranges||[];
+  // Apply from the end so earlier offsets stay stable; unchanged dialogue is preserved.
+  for(const i of positions.slice().reverse()){
+    ranges=shiftWritingRanges(ranges,i,i+q.length,replacement.length-q.length);
+    text=text.slice(0,i)+replacement+text.slice(i+q.length);
+  }
+  chapter.text=text;chapter.ranges=ranges;editingSession=true;field.value=text;
+  localWrite('time-'+chapter.id,0);saveText('restore');refreshDraft();clearUndo();refreshSentences();cover();showResume();
+  field.dispatchEvent(new Event('sr-writing-restored'));refreshWritingTools();
+  $('sr-find-status').textContent='Replaced '+positions.length+' occurrence(s). Previous draft retained.';
+}
+$('sr-find-next').onclick=nextWritingMatch;
+$('sr-replace-one').onclick=()=>replaceWritingMatches(false);
+$('sr-replace-all').onclick=()=>replaceWritingMatches(true);
+$('sr-find-query').oninput=()=>{$('sr-find-status').textContent=writingMatches().length+' match(es).';};
+$('sr-writing-goal').onchange=()=>{
+  if(!chapter)return;
+  const raw=$('sr-writing-goal').value,n=raw===''?0:Number(raw);
+  if(!Number.isInteger(n)||n<0||n>1000000){$('sr-goal-progress').textContent='Enter a whole number between 0 and 1,000,000.';return;}
+  if(localWrite('writing-goal-'+chapter.id,n))refreshWritingTools();
+  else $('sr-goal-progress').textContent='Goal could not be saved on this device.';
+};
+function setWritingFocus(active){
+  $('sr-main').classList.toggle('sr-focus-mode',active);$('sr-focus-toggle').setAttribute('aria-pressed',String(active));
+  $('sr-focus-toggle').textContent=active?'Exit focus mode':'Focus mode';
+  if(active)$('text').focus();else $('sr-focus-toggle').focus();
+}
+$('sr-focus-toggle').onclick=()=>setWritingFocus($('sr-focus-toggle').getAttribute('aria-pressed')!=='true');
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sr-main').dataset.srCurrent==='write'&&$('sr-focus-toggle').getAttribute('aria-pressed')==='true'){event.preventDefault();setWritingFocus(false);}});
+$('text').addEventListener('input',refreshWritingTools);
+$('text').addEventListener('sr-writing-restored',refreshWritingTools);
+$('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
+  let start=0,tail=0;
+  while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
+  while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
+  const removed=old.length-start-tail;
+  if(old && old!==next && (!editingSession || event?.inputType==='insertFromPaste' || (removed>1 && removed>=old.length/2))){
+    chapter.previous={text:old,ranges:chapter.ranges||[]};
+  }
+  editingSession=true;refreshDraft();
+  const shift=next.length-old.length;
+  const end=old.length-tail;
+  chapter.ranges=shiftWritingRanges(chapter.ranges||[],start,end,shift);
   if(!next.trim() || (old && removed===old.length))localWrite('time-'+chapter.id,0);
   chapter.text=next;saveText();if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
