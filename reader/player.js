@@ -58,6 +58,118 @@ function reportWrite(tx,entry){
 }
 const writes=new Map(), failures=new Map(), chapterBaselines=new Map(), activeChapterWrites=new Set();
 let editingSession=false;
+// A separate key per window and chapter prevents one writer clearing another's recovery.
+const draftJournalPrefix='sr-draft-journal-v1:', draftJournalSession=crypto.randomUUID();
+const journalKey=id=>draftJournalPrefix+draftJournalSession+':'+id;
+function journalDraft(id,entry){
+  try{
+    localStorage.setItem(journalKey(id),JSON.stringify({id,label:entry.label,bookTitle:entry.bookTitle,
+      chapterTitle:entry.chapterTitle,cast:entry.cast,narrator:entry.narrator,content:entry.content,at:Date.now()}));
+    return true;
+  }catch{return false;}
+}
+function clearJournal(id){try{localStorage.removeItem(journalKey(id));}catch{}}
+function validDraftContent(c){
+  return !!c && typeof c.text==='string' && Array.isArray(c.ranges) &&
+    c.ranges.every(r=>r&&Number.isInteger(r.start)&&Number.isInteger(r.end)&&r.start>=0&&r.start<r.end&&r.end<=c.text.length&&typeof r.name==='string');
+}
+function showJournalRecovery(){
+  const list=$('sr-recovery-list');list.replaceChildren();
+  let count=0;
+  try{
+    for(const key of Object.keys(localStorage)){
+      if(!key.startsWith(draftJournalPrefix)||key.startsWith(draftJournalPrefix+draftJournalSession+':'))continue;
+      const raw=localStorage.getItem(key);let draft;
+      try{draft=JSON.parse(raw);}catch{continue;}
+      if(!draft||typeof draft.id!=='string'||typeof draft.label!=='string'||!validDraftContent(draft.content))continue;
+      count++;
+      const row=document.createElement('details'),title=document.createElement('summary'),preview=document.createElement('textarea');
+      const restore=document.createElement('button'),discard=document.createElement('button');
+      title.textContent=draft.label+' · '+new Date(draft.at).toLocaleString();
+      preview.readOnly=true;preview.value=draft.content.text;preview.setAttribute('aria-label','Recovery draft text');
+      restore.type=discard.type='button';restore.textContent='Recover as separate book';discard.textContent='Discard recovery copy';
+      restore.onclick=async()=>{
+        if(libraryBusy()||pendingLibrarySaves()){$('sr-recovery-status').textContent='Finish current saves before recovering.';return;}
+        if(localStorage.getItem(key)!==raw){showJournalRecovery();return;}
+        const release=beginLibraryOperation('draft recovery');if(!release)return;
+        restore.disabled=discard.disabled=true;
+        try{
+          const recovered=newBook(),c=recovered.chapters[0];
+          recovered.title=(typeof draft.bookTitle==='string'?draft.bookTitle:draft.label)+' (recovered draft)';
+          c.title=typeof draft.chapterTitle==='string'?draft.chapterTitle:'Recovered chapter';
+          recovered.cast=Array.isArray(draft.cast)?draft.cast.filter(x=>x&&typeof x.name==='string'&&typeof x.voice==='string'&&(Object.hasOwn(names,x.voice)||x.voice.startsWith('android:'))).map(x=>({name:x.name,voice:x.voice})):[];
+          if(typeof draft.narrator==='string'&&(Object.hasOwn(names,draft.narrator)||draft.narrator.startsWith('android:')))recovered.narrator=draft.narrator;
+          const tx=db.transaction(['books','shelf','texts'],'readwrite');
+          const done=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error);});
+          tx.objectStore('books').add(metadata(recovered));tx.objectStore('shelf').add({id:recovered.id,title:recovered.title});
+          tx.objectStore('texts').add({text:draft.content.text,ranges:draft.content.ranges,previous:null},c.id);
+          await done;
+          books=await result(db.transaction('shelf').objectStore('shelf').getAll());
+          // Another open window may have updated its draft. Never erase newer journal content.
+          if(localStorage.getItem(key)===raw)localStorage.removeItem(key);
+          $('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));$('books').value=book.id;
+          document.dispatchEvent(new Event('sr-library-selection'));
+          $('sr-recovery-status').textContent='Recovered as a separate book in your library.';
+          showJournalRecovery();
+        }catch{$('sr-recovery-status').textContent='Recovery could not finish. The recovery copy was not intentionally removed.';restore.disabled=discard.disabled=false;}
+        finally{release();}
+      };
+      discard.onclick=()=>{
+        if(confirm('Discard this recovery copy? Your saved books will not change.')){
+          try{if(localStorage.getItem(key)===raw)localStorage.removeItem(key);showJournalRecovery();}
+          catch{$('sr-recovery-status').textContent='Could not discard the recovery copy.';}
+        }
+      };
+      row.append(title,preview,restore,discard);list.append(row);
+    }
+    $('sr-recovery').hidden=!count;
+  }catch{$('sr-recovery').hidden=false;$('sr-recovery-status').textContent='Recovery storage is unavailable. Saved books are unchanged.';}
+}
+// History is bounded and stored atomically with the chapter. The live text is never trimmed.
+const historyLimit=12, historyBytes=4*1024*1024, historyInterval=5*60*1000;
+function historySnapshot(c){return {text:c.text,ranges:c.ranges||[]};}
+function buildChapterRecord(stored,entry){
+  const old=chapterContent(stored), next=entry.content;
+  const history=Array.isArray(old.history)?old.history.filter(v=>v&&Number.isFinite(v.at)&&validDraftContent(v)).slice(0,historyLimit):[];
+  const candidate=entry.historyMode==='manual'?historySnapshot(next):historySnapshot(old);
+  const changed=JSON.stringify(historySnapshot(old))!==JSON.stringify(historySnapshot(next));
+  const now=Date.now();
+  const want=entry.historyMode==='manual'||(changed&&(entry.historyMode==='restore'||!history.length||now-history[0].at>=historyInterval));
+  let added=false;
+  if(want && (candidate.text.length||entry.historyMode) && JSON.stringify(candidate).length*2<=historyBytes){
+    if(!history.length||JSON.stringify(historySnapshot(history[0]))!==JSON.stringify(candidate)){
+      history.unshift({...candidate,at:now});added=true;
+    }else if(entry.historyMode==='manual')added=true;
+  }
+  while(history.length>historyLimit||JSON.stringify(history).length*2>historyBytes)history.pop();
+  return {record:{...next,history},added};
+}
+function refreshHistory(){
+  const select=$('sr-version-select'),previous=select.value;
+  const history=chapter?.history||[];
+  select.replaceChildren(...history.map((v,i)=>new Option(new Date(v.at).toLocaleString()+' · '+v.text.length+' characters',String(i))));
+  if(previous!==''&&Number(previous)<history.length)select.value=previous;
+  $('sr-version-preview').value=history[Number(select.value)]?.text||'';
+  const busy=!chapter||writes.has(chapter.id)||failures.has(chapter.id);
+  $('sr-version-save').disabled=busy;
+  $('sr-version-restore').disabled=busy||!history.length;
+  select.disabled=!history.length;
+}
+$('sr-version-select').onchange=()=>{$('sr-version-preview').value=chapter.history?.[Number($('sr-version-select').value)]?.text||'';};
+$('sr-version-save').onclick=()=>{if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;$('sr-version-status').textContent='Saving version…';saveText('manual');};
+$('sr-version-restore').onclick=()=>{
+  if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;
+  const selected=chapter.history?.[Number($('sr-version-select').value)];
+  if(!selected||!confirm('Restore this version? Your current writing will be kept as the previous draft.'))return;
+  restoreChapterVersion(selected);
+};
+function restoreChapterVersion(selected){
+  stop();const old=historySnapshot(chapter);
+  chapter.text=selected.text;chapter.ranges=selected.ranges||[];chapter.previous=old;editingSession=true;
+  $('text').value=chapter.text;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();
+  $('text').dispatchEvent(new Event('sr-writing-restored'));
+  saveText('restore');refreshDraft();
+}
 function displayFailures(){
   $('unsaved').hidden=!failures.size;
   const list=$('unsavedList');list.replaceChildren();
@@ -80,16 +192,19 @@ function displayFailures(){
 function writeChapter(id,entry){
   ++writeNumber;
   writes.set(id,entry);
+  refreshHistory();
   if(activeChapterWrites.has(id))return;
   activeChapterWrites.add(id);
-  let conflict=false;
+  let conflict=false,committed,historyAdded=false;
   function failed(error){
     activeChapterWrites.delete(id);
     const latest=writes.get(id);
     if(!latest)return;
     latest.conflict=conflict;
     failures.set(id,latest);displayFailures();
-    $('save').textContent=conflict?'Save conflict — copy unsaved writing.':'Chapter save failed.';
+    $('save').textContent=(conflict?'Save conflict — copy unsaved writing.':'Chapter save failed.')+(latest.journalOk?' Recovery copy stored locally.':' Recovery copy unavailable; keep this window open.');
+    if(latest.historyMode)$('sr-version-status').textContent='Version operation could not be saved.';
+    refreshHistory();
     if(!conflict && ['AbortError','UnknownError'].includes(error?.name) && (latest.attempts||0)<2){
       latest.attempts=(latest.attempts||0)+1;
       setTimeout(()=>{if(writes.get(id)===latest&&!activeChapterWrites.has(id))writeChapter(id,latest);},500*latest.attempts);
@@ -98,38 +213,41 @@ function writeChapter(id,entry){
   try{
     const tx=db.transaction('texts','readwrite'), store=tx.objectStore('texts');
     const read=store.get(id);
-    $('save').textContent='Saving…';
+    $('save').textContent=entry.journalOk?'Saving…':'Saving… (recovery copy unavailable)';
     read.onsuccess=()=>{
       if(JSON.stringify(read.result)!==chapterBaselines.get(id)){
         conflict=true;tx.abort();return;
       }
-      store.put(entry.content,id);
+      const built=buildChapterRecord(read.result,entry);committed=built.record;historyAdded=built.added;
+      store.put(committed,id);
     };
     tx.onabort=()=>failed(tx.error);
     tx.oncomplete=()=>{
       activeChapterWrites.delete(id);
-      chapterBaselines.set(id,JSON.stringify(entry.content));
+      chapterBaselines.set(id,JSON.stringify(committed));
+      if(chapter?.id===id){chapter.history=committed.history;}
       if(failures.delete(id))displayFailures();
       const latest=writes.get(id);
       if(latest!==entry){if(latest)writeChapter(id,latest);return;}
-      writes.delete(id);
-      $('save').textContent=savedMessage();
+      writes.delete(id);clearJournal(id);
+      if(chapter?.id===id&&entry.historyMode==='manual')$('sr-version-status').textContent=historyAdded?'Version saved.':'Version too large to retain within the history limit.';
+      if(chapter?.id===id&&entry.historyMode==='restore')$('sr-version-status').textContent='Version restored. Previous draft retained.';
+      $('save').textContent=savedMessage();refreshHistory();
     };
   }catch(error){failed(error);}
 }
-function saveText(){
+function saveText(historyMode=null){
   const content={text:chapter.text,ranges:chapter.ranges||[],previous:chapter.previous||null};
-  const entry={label:book.title+' · '+chapter.title,content:JSON.parse(JSON.stringify(content))};
+  const entry={label:book.title+' · '+chapter.title,bookTitle:book.title,chapterTitle:chapter.title,cast:book.cast||[],narrator:book.narrator,historyMode,content:JSON.parse(JSON.stringify(content))};
+  entry.journalOk=journalDraft(chapter.id,entry);
   if(failures.has(chapter.id)){failures.set(chapter.id,entry);displayFailures();}
   writeChapter(chapter.id,entry);
 }
 function refreshDraft(){ $('restoreDraft').hidden=!chapter.previous; }
 $('restoreDraft').onclick=()=>{
   if(!chapter.previous || !confirm('Restore the previous draft of this chapter? The current text will become the previous draft.'))return;
-  stop();
-  const old={text:chapter.text,ranges:chapter.ranges||[]};
-  Object.assign(chapter,chapter.previous);chapter.previous=old;editingSession=true;
-  $('text').value=chapter.text;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();refreshDraft();
+  if(writes.has(chapter.id)||failures.has(chapter.id))return;
+  restoreChapterVersion(chapter.previous);
 };
 function metadata(b){
   return {...b,chapters:b.chapters.map(({id,title})=>({id,title}))};
@@ -239,7 +357,7 @@ function refreshChapterOrderControls(){
   $('sr-chapter-retry').hidden=!book||!failedMetadata.has(book.id);
 }
 function show(){
-  editingSession=false;refreshDraft();
+  editingSession=false;refreshDraft();$('sr-version-status').textContent='';$('sr-version-select').value='';refreshHistory();$('save').textContent=savedMessage();
   clearUndo();
   stop();$('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
@@ -266,7 +384,7 @@ async function selectBook(id,preferred){
   const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
   if(token!==switching)return;
   if(!writes.has(choice.id))chapterBaselines.set(choice.id,JSON.stringify(text));
-  book=next; chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)}; show();
+  book=next; chapter={...choice,...chapterContent(text),...chapterContent(writes.get(choice.id)?.content||text)}; show();
 }
 async function selectChapter(id){
   const token=++switching;
@@ -275,7 +393,7 @@ async function selectChapter(id){
   const text=await result(db.transaction('texts').objectStore('texts').get(id));
   if(token!==switching)return false;
   if(!writes.has(choice.id))chapterBaselines.set(choice.id,JSON.stringify(text));
-  chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)};show();return true;
+  chapter={...choice,...chapterContent(text),...chapterContent(writes.get(choice.id)?.content||text)};show();return true;
 }
 function startBook(){
   ++switching;
@@ -374,7 +492,7 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
     return [];
   });
   if(!next.trim() || (old && removed===old.length))localWrite('time-'+chapter.id,0);
-  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();saveText();};
+  chapter.text=next;saveText();if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -722,5 +840,5 @@ setUpDownloads();
 initVolume();
 initAccessibility();
 initDeviceSpeech();
-init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>{if(!el.closest('[data-sr-screen="account"]'))el.disabled=false;});refreshChapterOrderControls();window.srLibraryReady=true;document.dispatchEvent(new Event('sr-library-ready'));})
+init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>{if(!el.closest('[data-sr-screen="account"]'))el.disabled=false;});refreshChapterOrderControls();refreshHistory();showJournalRecovery();$('save').textContent=savedMessage();window.srLibraryReady=true;document.dispatchEvent(new Event('sr-library-ready'));})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));

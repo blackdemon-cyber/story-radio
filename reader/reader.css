@@ -126,3 +126,6 @@ textarea{min-height:13em;resize:vertical}.cast-row{margin:.5em 0}.cast-row selec
 }
 @media(min-width:56rem) and (max-width:70rem){#sr-main{grid-template-columns:minmax(11rem,13rem) minmax(0,1fr);gap:1.5rem}}
 @media(min-width:56rem){body.large-type #sr-main,body.extra-type #sr-main{grid-template-columns:minmax(12rem,16rem) minmax(0,1fr)}body.extra-type #sr-main .sr-nav button{white-space:normal}}
+
+/* Writing studio: save status and local recovery/history. */
+.sr-editor-status{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}.sr-editor-status #save{margin:0;color:var(--muted);font-size:.9em}#sr-history textarea,#sr-recovery textarea{min-height:7rem}#sr-recovery details{margin:.5rem 0}#sr-history button,#sr-recovery button{margin:.3em .3em .3em 0}

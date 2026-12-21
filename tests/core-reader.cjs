@@ -105,6 +105,22 @@ module.exports=async function checkCoreReader(browser){
         result(tx.objectStore('shelf').count('incoming')),libraryBusy()]);
     });
     assert.deepEqual(collision,['newer draft',0,0,false]);
+    // Explicit versions survive reload, and restoring keeps the current draft.
+    await page.evaluate(()=>{
+      $('sr-version-save').click();
+    });
+    await page.waitForFunction(()=>!writes.size&&$('sr-version-status').textContent==='Version saved.');
+    await page.evaluate(()=>{ $('text').value='A newer revision';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'})); });
+    await page.waitForFunction(()=>!writes.size);
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
+    const history=await page.evaluate(()=>chapter.history.map(v=>v.text));
+    assert.ok(history.includes('She said  and goodbye.'));
+    await page.evaluate(()=>{const i=chapter.history.findIndex(v=>v.text==='She said  and goodbye.');$('sr-version-select').value=String(i);$('sr-version-select').onchange();});
+    assert.equal(await page.locator('#sr-version-preview').inputValue(),'She said  and goodbye.');
+    page.once('dialog',d=>d.accept());
+    await page.evaluate(()=>$('sr-version-restore').click());
+    await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,chapter.ranges[0]?.name]),['She said  and goodbye.','A newer revision','Jay']);
     // A second writer changes the current chapter after the editor loaded it.
     await page.evaluate(async()=>{
       const tx=db.transaction('texts','readwrite');
@@ -120,6 +136,21 @@ module.exports=async function checkCoreReader(browser){
         $('unsavedList').querySelector('button').disabled,pendingLibrarySaves()];
     });
     assert.deepEqual(protectedDraft,['Newer saved manuscript','My conflicting unsaved manuscript',false,true,true]);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(journalKey(chapter.id))).content.text),'My conflicting unsaved manuscript');
+    // Reload with the failed save still outstanding. Recovery must not overwrite the newer saved manuscript.
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
+    assert.equal(await page.evaluate(()=>chapter.text),'Newer saved manuscript');
+    assert.equal(await page.locator('#sr-recovery-list textarea').inputValue(),'My conflicting unsaved manuscript');
+    await page.evaluate(()=>$('sr-recovery-list').querySelector('button').click());
+    await page.waitForFunction(()=>$('sr-recovery-status').textContent.includes('Recovered as a separate book'));
+    const recoveryCheck=await page.evaluate(async()=>{
+      const stored=await result(db.transaction('texts').objectStore('texts').get(chapter.id));
+      const recovered=books.find(b=>b.title.endsWith('(recovered draft)'));
+      const rec=await result(db.transaction('books').objectStore('books').get(recovered.id));
+      const text=await result(db.transaction('texts').objectStore('texts').get(rec.chapters[0].id));
+      return [stored.text,text.text,$('sr-recovery').hidden];
+    });
+    assert.deepEqual(recoveryCheck,['Newer saved manuscript','My conflicting unsaved manuscript',true]);
 
   }finally{await page.close();}
 };
