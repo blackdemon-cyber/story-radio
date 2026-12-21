@@ -19,6 +19,7 @@ function installStoryRadioUI(doc) {
   }
   const update=()=>{const total=countStoryWords(text.value);output.textContent=total.toLocaleString()+" "+(total===1?"word":"words");};
   text.addEventListener("input",update);
+  text.addEventListener("sr-writing-restored",update);
   const observer=new doc.defaultView.MutationObserver(update);
   const chapters=get("editChapters");if(chapters)observer.observe(chapters,{childList:true,subtree:true});
   const restore=get("restoreDraft");if(restore)restore.addEventListener("click",()=>doc.defaultView.queueMicrotask(update));

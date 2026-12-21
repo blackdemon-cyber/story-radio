@@ -56,8 +56,332 @@ function reportWrite(tx,entry){
   };
   tx.oncomplete=()=>finish(true);tx.onabort=()=>finish(false);
 }
-const writes=new Map(), failures=new Map();
+const writes=new Map(), failures=new Map(), chapterBaselines=new Map(), activeChapterWrites=new Set();
 let editingSession=false;
+// A separate key per window and chapter prevents one writer clearing another's recovery.
+const draftJournalPrefix='sr-draft-journal-v1:', draftJournalSession=crypto.randomUUID();
+// Set only once this window holds its session lock. Journals without the marker (earlier builds, or a window whose
+// lock request failed) can never be proven closed by finding the lock free, so they are treated as ownership unknown.
+const draftOwnerProtocol='session-lock-v1';
+let draftLockHeld=false;
+const journalKey=id=>draftJournalPrefix+draftJournalSession+':'+id;
+function journalDraft(id,entry){
+  try{
+    localStorage.setItem(journalKey(id),JSON.stringify({id,label:entry.label,bookTitle:entry.bookTitle,
+      chapterTitle:entry.chapterTitle,cast:entry.cast,narrator:entry.narrator,content:entry.content,at:Date.now(),
+      ...(draftLockHeld?{owner:draftOwnerProtocol}:{})}));
+    return true;
+  }catch{return false;}
+}
+function clearJournal(id){try{localStorage.removeItem(journalKey(id));}catch{}}
+function validDraftContent(c){
+  return !!c && typeof c.text==='string' && Array.isArray(c.ranges) &&
+    c.ranges.every(r=>r&&Number.isInteger(r.start)&&Number.isInteger(r.end)&&r.start>=0&&r.start<r.end&&r.end<=c.text.length&&typeof r.name==='string');
+}
+// Window ownership of a journal. Web Locks are released by the browser when a window closes or crashes,
+// and stay held while a background window is throttled or suspended. A heartbeat is only a conservative hint:
+// a fresh heartbeat keeps a journal protected, but a stale one never proves that its window has closed.
+const draftSessionLockPrefix='sr-draft-session:', draftHeartbeatPrefix='sr-draft-heartbeat:';
+const draftHeartbeatInterval=15*1000, draftHeartbeatFresh=2*60*1000;
+const draftLocks=(()=>{try{const l=navigator.locks;return l&&typeof l.request==='function'&&typeof l.query==='function'?l:null;}catch{return null;}})();
+if(draftLocks){
+  try{draftLocks.request(draftSessionLockPrefix+draftJournalSession,{mode:'exclusive'},()=>{draftLockHeld=true;return new Promise(()=>{});}).catch(()=>{});}catch{}
+}
+function draftHeartbeat(){try{localStorage.setItem(draftHeartbeatPrefix+draftJournalSession,String(Date.now()));}catch{}}
+draftHeartbeat();setInterval(draftHeartbeat,draftHeartbeatInterval);
+addEventListener('pageshow',draftHeartbeat);
+addEventListener('pagehide',()=>{try{localStorage.removeItem(draftHeartbeatPrefix+draftJournalSession);}catch{}});
+function journalSession(key){return key.slice(draftJournalPrefix.length).split(':')[0];}
+// 'open': another window holds the session lock. 'maybe-open': ownership unknown but recently active.
+// 'closed': Web Locks show no owner and no recent heartbeat. 'unknown': no Web Locks and no recent heartbeat.
+function draftHeartbeatRecent(session){
+  let beat=NaN;
+  try{beat=Number(localStorage.getItem(draftHeartbeatPrefix+session));}catch{return true;}
+  return Number.isFinite(beat)&&beat>0&&Date.now()-beat<draftHeartbeatFresh;
+}
+async function draftSessionState(session){
+  const recent=draftHeartbeatRecent(session);
+  if(draftLocks){
+    try{
+      const q=await draftLocks.query(),name=draftSessionLockPrefix+session;
+      if([...(q.held||[]),...(q.pending||[])].some(l=>l.name===name))return 'open';
+      return recent?'maybe-open':'closed';
+    }catch{}
+  }
+  return recent?'maybe-open':'unknown';
+}
+async function journalState(key,draft){
+  const state=await draftSessionState(journalSession(key));
+  return state==='closed'&&draft?.owner!==draftOwnerProtocol?'unknown':state;
+}
+const sameDraftContent=(a,b)=>!!a&&!!b&&a.text===b.text&&JSON.stringify(a.ranges||[])===JSON.stringify(b.ranges||[]);
+async function storedChapterContent(id){
+  return chapterContent(await result(db.transaction('texts').objectStore('texts').get(id)));
+}
+function readJournal(key){
+  let raw=null,draft=null;
+  try{raw=localStorage.getItem(key);draft=JSON.parse(raw);}catch{return null;}
+  if(!draft||typeof draft.id!=='string'||typeof draft.label!=='string'||!validDraftContent(draft.content))return null;
+  return {raw,draft};
+}
+let recoveryRender=0;
+async function showJournalRecovery(){
+  const token=++recoveryRender, rows=[];
+  let elsewhere=0;
+  try{
+    const keys=Object.keys(localStorage);
+    for(const key of keys){
+      if(!key.startsWith(draftJournalPrefix)||key.startsWith(draftJournalPrefix+draftJournalSession+':'))continue;
+      const found=readJournal(key);if(!found)continue;
+      const state=await journalState(key,found.draft);
+      if(state==='open'){elsewhere++;continue;}
+      let saved=false;
+      try{saved=sameDraftContent(found.draft.content,await storedChapterContent(found.draft.id));}catch{}
+      rows.push({key,...found,state,saved});
+    }
+    // Heartbeats hold no writing. Remove only stale ones whose window left no journal.
+    for(const key of keys){
+      if(!key.startsWith(draftHeartbeatPrefix)||key===draftHeartbeatPrefix+draftJournalSession)continue;
+      const session=key.slice(draftHeartbeatPrefix.length);
+      if(keys.some(k=>k.startsWith(draftJournalPrefix+session+':')))continue;
+      if(Date.now()-Number(localStorage.getItem(key))>=draftHeartbeatFresh)localStorage.removeItem(key);
+    }
+  }catch{
+    if(token!==recoveryRender)return;
+    $('sr-recovery').hidden=false;$('sr-recovery-status').textContent='Recovery storage is unavailable. Saved books are unchanged.';return;
+  }
+  if(token!==recoveryRender)return;
+  const list=$('sr-recovery-list');list.replaceChildren();
+  for(const item of rows)list.append(journalRecoveryRow(item));
+  const note=$('sr-recovery-elsewhere');
+  note.hidden=!elsewhere;
+  note.textContent=elsewhere?(elsewhere===1?'1 unsaved draft is':elsewhere+' unsaved drafts are')+' open in another Story Radio window. Return to that window to finish saving or copy it there.':'';
+  $('sr-recovery').hidden=!rows.length&&!elsewhere;
+}
+function journalRecoveryRow({key,raw,draft,state,saved}){
+  const row=document.createElement('details'),title=document.createElement('summary'),preview=document.createElement('textarea');
+  const info=document.createElement('p'),restore=document.createElement('button'),discard=document.createElement('button');
+  const at=Number.isFinite(draft.at)?new Date(draft.at).toLocaleString():'unknown time';
+  // Matching text is shown as information only: the copy may also hold an earlier draft, so it is not proof of a backup.
+  const match=saved?' Its chapter text matches the saved chapter, but the recovery copy may also hold an earlier draft.':'';
+  title.textContent=draft.label+' · '+at+(saved?' · text matches saved chapter':'');
+  info.textContent=state==='closed'?'The window that wrote this draft has closed without clearing it.'+match:
+    state==='maybe-open'?'This draft may still be open in another window. You can recover a copy as a separate book; the recovery copy is kept.'+match:
+    'Story Radio cannot confirm that the window which wrote this draft has closed (for example, it came from an earlier version or this browser lacks window locks), so the recovery copy is kept and cannot be discarded here. You can recover it as a separate book; keep important work safe with export or bookshelf backup.'+match;
+  preview.readOnly=true;preview.value=draft.content.text;preview.setAttribute('aria-label','Recovery draft text');
+  restore.type=discard.type='button';restore.textContent='Recover as separate book';discard.textContent='Discard recovery copy';
+  discard.disabled=state!=='closed';
+  restore.onclick=()=>recoverJournal(key,raw,draft,restore,discard);
+  discard.onclick=()=>discardJournal(key,raw);
+  row.append(title,info,preview,restore,discard);return row;
+}
+// Removal fails closed: only a session that Web Locks show as closed, with no recent heartbeat and an unchanged copy.
+async function journalRemovable(key,raw){
+  const current=readJournal(key);
+  if(!current||current.raw!==raw)return {ok:false,reason:'This recovery copy changed. It was kept and the list has been refreshed.'};
+  const state=await journalState(key,current.draft);
+  if(state==='open')return {ok:false,reason:'This draft is open in another window. It was kept.'};
+  if(state==='maybe-open')return {ok:false,reason:'This draft may still be open in another window. It was kept.'};
+  if(state!=='closed')return {ok:false,reason:'This browser cannot confirm that the window which wrote this draft has closed. It was kept.'};
+  return {ok:true};
+}
+// Hold the writer's own session lock across the final check and the synchronous removal, so the writer
+// cannot be running while its copy is removed. Never held across a confirmation dialog.
+async function removeJournalLocked(key,raw){
+  if(!draftLocks)return false;
+  const session=journalSession(key);
+  try{
+    return await draftLocks.request(draftSessionLockPrefix+session,{mode:'exclusive',ifAvailable:true},lock=>{
+      if(!lock||draftHeartbeatRecent(session))return false;
+      if(localStorage.getItem(key)!==raw||readJournal(key)?.draft.owner!==draftOwnerProtocol)return false;
+      localStorage.removeItem(key);return true;
+    });
+  }catch{return false;}
+}
+async function discardJournal(key,raw){
+  const status=$('sr-recovery-status');
+  const before=await journalRemovable(key,raw);
+  if(!before.ok){status.textContent=before.reason;void showJournalRecovery();return;}
+  if(!confirm('Discard this recovery copy? Its window has closed, and its text may not be in any book. Your saved books will not change.'))return;
+  const after=await journalRemovable(key,raw);
+  if(!after.ok){status.textContent=after.reason;void showJournalRecovery();return;}
+  const removed=await removeJournalLocked(key,raw);
+  await showJournalRecovery();
+  status.textContent=removed?'Recovery copy discarded.':'The recovery copy was kept: its window may have reopened, or the copy changed.';
+}
+// Only one window recovers a given copy at a time, so two windows cannot each create a recovered book.
+async function recoverJournal(key,raw,draft,restore,discard){
+  const status=$('sr-recovery-status');
+  if(libraryBusy()||pendingLibrarySaves()){status.textContent='Finish current saves before recovering.';return;}
+  if(!draftLocks)return recoverJournalNow(key,raw,draft,restore,discard);
+  let busy=false;
+  try{
+    await draftLocks.request('sr-draft-recover:'+key,{mode:'exclusive',ifAvailable:true},async lock=>{
+      if(!lock){busy=true;return;}
+      await recoverJournalNow(key,raw,draft,restore,discard);
+    });
+  }catch{status.textContent='Recovery could not start. The recovery copy was kept.';return;}
+  if(busy)status.textContent='This draft is being recovered in another window. The recovery copy was kept.';
+}
+async function recoverJournalNow(key,raw,draft,restore,discard){
+  const current=readJournal(key);
+  if(!current||current.raw!==raw){$('sr-recovery-status').textContent='This recovery copy changed or was already recovered. The list has been refreshed.';void showJournalRecovery();return;}
+  if(await journalState(key,current.draft)==='open'){$('sr-recovery-status').textContent='This draft is open in another window. It was kept.';void showJournalRecovery();return;}
+  // Carry over the earlier draft too. Anything that cannot be carried over faithfully keeps the source copy.
+  const stored=draft.content.previous;
+  const previous=stored&&typeof stored.text==='string'&&stored.ranges===undefined?{text:stored.text,ranges:[]}:stored;
+  const previousOk=previous==null||validDraftContent(previous);
+  const release=beginLibraryOperation('draft recovery');if(!release)return;
+  restore.disabled=discard.disabled=true;
+  try{
+    const recovered=newBook(),c=recovered.chapters[0];
+    recovered.title=(typeof draft.bookTitle==='string'?draft.bookTitle:draft.label)+' (recovered draft)';
+    c.title=typeof draft.chapterTitle==='string'?draft.chapterTitle:'Recovered chapter';
+    recovered.cast=Array.isArray(draft.cast)?draft.cast.filter(x=>x&&typeof x.name==='string'&&typeof x.voice==='string'&&(Object.hasOwn(names,x.voice)||x.voice.startsWith('android:'))).map(x=>({name:x.name,voice:x.voice})):[];
+    if(typeof draft.narrator==='string'&&(Object.hasOwn(names,draft.narrator)||draft.narrator.startsWith('android:')))recovered.narrator=draft.narrator;
+    const tx=db.transaction(['books','shelf','texts'],'readwrite');
+    const done=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=()=>no(tx.error);});
+    tx.objectStore('books').add(metadata(recovered));tx.objectStore('shelf').add({id:recovered.id,title:recovered.title});
+    tx.objectStore('texts').add({text:draft.content.text,ranges:draft.content.ranges,
+      previous:previousOk&&previous?{text:previous.text,ranges:previous.ranges}:null},c.id);
+    await done;
+    books=await result(db.transaction('shelf').objectStore('shelf').getAll());
+    // The text is now in a separate book. The copy is removed only when its window is demonstrably closed
+    // and everything in it was carried over.
+    const removed=previousOk&&(await journalRemovable(key,raw)).ok&&await removeJournalLocked(key,raw);
+    $('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));$('books').value=book.id;
+    document.dispatchEvent(new Event('sr-library-selection'));
+    await showJournalRecovery();
+    $('sr-recovery-status').textContent='Recovered as a separate book in your library.'+(removed?'':!previousOk?
+      ' Its earlier draft could not be read, so the recovery copy was kept.':
+      ' The recovery copy was kept because this browser cannot confirm that the window which wrote it has closed. Recovering it again creates another copy.');
+  }catch{$('sr-recovery-status').textContent='Recovery could not finish. The recovery copy was not intentionally removed.';void showJournalRecovery();}
+  finally{release();}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&window.srLibraryReady)void showJournalRecovery();});
+// History is stored atomically with the chapter. The live text is always saved, even when a version cannot be kept.
+// Manual versions, and untyped versions from earlier builds, are never evicted automatically: only the user deletes them.
+// Automatic checkpoints (kind 'auto', or 'restore' before a restore/replace) replace the oldest automatic checkpoint.
+const manualVersionLimit=20, autoVersionLimit=12, historyBytes=4*1024*1024, historyInterval=5*60*1000;
+const protectedVersion=v=>v.kind!=='auto'&&v.kind!=='restore';
+const historySize=h=>JSON.stringify(h).length*2;
+function historySnapshot(c){return {text:c.text,ranges:c.ranges||[]};}
+function trimAutomatic(history,keep){
+  // Remove the oldest automatic checkpoints first; never a protected one. `keep` is removed only as a last resort.
+  const autos=()=>history.filter(v=>!protectedVersion(v));
+  while(autos().length>autoVersionLimit||historySize(history)>historyBytes){
+    const victims=autos().filter(v=>v!==keep);
+    const victim=victims.length?victims[victims.length-1]:autos().includes(keep)?keep:null;
+    if(!victim)break;
+    history.splice(history.indexOf(victim),1);
+  }
+  return history;
+}
+function buildChapterRecord(stored,entry){
+  const old=chapterContent(stored), next=entry.content;
+  // Keep every valid stored version. Earlier builds trimmed to 12; nothing older is dropped here.
+  let history=Array.isArray(old.history)?old.history.filter(v=>v&&Number.isFinite(v.at)&&validDraftContent(v)):[];
+  let deleted=false,added=false,rejected=null;
+  if(entry.deleteVersion){
+    const i=history.findIndex(v=>versionIdentity(v)===entry.deleteVersion);
+    if(i>=0){history.splice(i,1);deleted=true;}
+  }
+  const manual=entry.historyMode==='manual';
+  const candidate=manual?historySnapshot(next):historySnapshot(old);
+  const changed=JSON.stringify(historySnapshot(old))!==JSON.stringify(historySnapshot(next));
+  const now=Date.now(),newest=history[0];
+  const want=!entry.skipHistory&&entry.historyMode!=='delete'&&(manual||(changed&&(entry.historyMode==='restore'||!newest||now-newest.at>=historyInterval)));
+  if(want&&(candidate.text.length||entry.historyMode)){
+    const kind=manual?'manual':entry.historyMode==='restore'?'restore':'auto';
+    const same=newest&&JSON.stringify(historySnapshot(newest))===JSON.stringify(candidate);
+    if(same){
+      if(manual&&!protectedVersion(newest)){
+        // Promote the identical automatic checkpoint, if the manual limit allows it.
+        if(history.filter(protectedVersion).length>=manualVersionLimit)rejected='count';
+        else{newest.kind='manual';added=true;}
+      }else if(manual)added=true;
+    }else{
+      const fresh={...candidate,at:now,kind};
+      if(manual&&history.filter(protectedVersion).length>=manualVersionLimit)rejected='count';
+      else{
+        const trial=trimAutomatic([fresh,...history],fresh);
+        if(!trial.includes(fresh)||historySize(trial)>historyBytes){if(manual)rejected='bytes';}
+        else{history=trial;added=true;}
+      }
+    }
+  }
+  trimAutomatic(history,null);
+  return {record:{...next,history},added,rejected,deleted};
+}
+function versionKindLabel(v){return v.kind==='manual'?'Manual':v.kind==='auto'?'Automatic':v.kind==='restore'?'Before restore or replace':'Earlier version';}
+let historySelection=null, pendingVersionRestore=null;
+const versionIdentity=v=>v?JSON.stringify([v.at,v.text,v.ranges]):null;
+function cancelVersionRestore(){
+  pendingVersionRestore=null;$('sr-version-confirm').hidden=true;
+}
+function refreshHistory(selectNewest=false){
+  const select=$('sr-version-select'), history=Array.isArray(chapter?.history)?chapter.history:[];
+  const busy=!chapter||writes.has(chapter.id)||failures.has(chapter.id);
+  let index=selectNewest===true?0:history.findIndex(v=>versionIdentity(v)===historySelection);
+  if(index<0)index=0;
+  select.replaceChildren(...history.map((v,i)=>new Option((i===0?'Newest · ':'')+versionKindLabel(v)+' · '+new Date(v.at).toLocaleString()+' · '+v.text.length+' characters',String(i))));
+  if(history.length)select.value=String(index);
+  historySelection=versionIdentity(history[index]);
+  $('sr-version-preview').value=history[index]?.text||'';
+  const kept=history.filter(protectedVersion).length,autos=history.length-kept,percent=Math.ceil(historySize(history)/historyBytes*100);
+  $('sr-version-count').textContent=history.length?kept+' of '+manualVersionLimit+' kept versions (manual or earlier) · '+autos+' of '+autoVersionLimit+' automatic checkpoints · '+percent+'% of the 4 MiB version budget used.':'No saved versions yet. Write a chapter and choose Save current version.';
+  $('sr-version-availability').textContent=chapter&&failures.has(chapter.id)?'Resolve the unsaved chapter warning before using version history.':busy?'Waiting for chapter autosave to finish.':'Ready.';
+  $('sr-version-save').disabled=busy;
+  $('sr-version-restore').disabled=busy||!history.length;
+  $('sr-version-delete').disabled=busy||!history.length;
+  select.disabled=!history.length;
+  if(busy||pendingVersionRestore?.key!==historySelection)cancelVersionRestore();
+}
+$('sr-version-select').onchange=()=>{
+  const v=chapter.history?.[Number($('sr-version-select').value)];historySelection=versionIdentity(v);
+  $('sr-version-preview').value=v?.text||'';cancelVersionRestore();
+};
+$('sr-version-save').onclick=()=>{
+  if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;
+  cancelVersionRestore();$('sr-version-status').textContent='Saving version…';saveText('manual');
+};
+$('sr-version-restore').onclick=()=>{
+  if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;
+  const selected=chapter.history?.[Number($('sr-version-select').value)];
+  if(!selected)return;
+  if(JSON.stringify(historySnapshot(selected))===JSON.stringify(historySnapshot(chapter))){
+    $('sr-version-status').textContent='This version already matches your current chapter.';return;
+  }
+  pendingVersionRestore={chapterId:chapter.id,key:versionIdentity(selected),current:JSON.stringify(historySnapshot(chapter))};
+  $('sr-version-confirm').hidden=false;$('sr-version-confirm-text').textContent='Restore the selected version ('+selected.text.length+' characters)? Your current writing will be kept as the previous draft.';
+  $('sr-version-confirm-yes').focus();
+};
+$('sr-version-delete').onclick=()=>{
+  if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;
+  const selected=chapter.history?.[Number($('sr-version-select').value)];
+  if(!selected)return;
+  cancelVersionRestore();
+  if(!confirm('Delete this '+versionKindLabel(selected).toLowerCase()+' version from '+new Date(selected.at).toLocaleString()+'? This cannot be undone. Your current chapter text will not change.'))return;
+  if(!chapter||writes.has(chapter.id)||failures.has(chapter.id)||!chapter.history?.includes(selected)){$('sr-version-status').textContent='The chapter changed. Select the version again.';return;}
+  $('sr-version-status').textContent='Deleting version…';saveText('delete',versionIdentity(selected));
+};
+$('sr-version-confirm-no').onclick=()=>{cancelVersionRestore();$('sr-version-restore').focus();};
+$('sr-version-confirm-yes').onclick=()=>{
+  const request=pendingVersionRestore;
+  const selected=chapter?.history?.find(v=>versionIdentity(v)===request?.key);
+  cancelVersionRestore();
+  if(!request||!selected||chapter.id!==request.chapterId||writes.has(chapter.id)||failures.has(chapter.id)||JSON.stringify(historySnapshot(chapter))!==request.current){
+    $('sr-version-status').textContent='The chapter changed. Select the version again after saving.';return;
+  }
+  restoreChapterVersion(selected);
+};
+function restoreChapterVersion(selected){
+  stop();const old=historySnapshot(chapter);
+  chapter.text=selected.text;chapter.ranges=selected.ranges||[];chapter.previous=old;editingSession=true;
+  $('text').value=chapter.text;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();
+  $('text').dispatchEvent(new Event('sr-writing-restored'));
+  saveText('restore');refreshDraft();
+}
 function displayFailures(){
   $('unsaved').hidden=!failures.size;
   const list=$('unsavedList');list.replaceChildren();
@@ -65,7 +389,9 @@ function displayFailures(){
     const row=document.createElement('div'),label=document.createElement('strong');
     const retry=document.createElement('button'),copy=document.createElement('button');
     label.textContent=entry.label+' ';retry.textContent='Retry save';copy.textContent='Copy unsaved chapter';
-    retry.onclick=()=>writeChapter(id,entry);
+    retry.disabled=!!entry.conflict;
+    retry.onclick=()=>{entry.attempts=0;writeChapter(id,entry);};
+    if(entry.conflict){label.textContent+=' — A newer stored draft exists. Copy your unsaved text before resolving the conflict. ';}
     copy.onclick=async()=>{
       try{await navigator.clipboard.writeText(entry.content.text);copy.textContent='Copied';}
       catch{const field=document.createElement('textarea');field.readOnly=true;field.value=entry.content.text;
@@ -74,37 +400,80 @@ function displayFailures(){
     row.append(label,retry,copy);list.append(row);
   }
 }
+// Serialize saves for each chapter and compare within the same storage transaction.
 function writeChapter(id,entry){
   ++writeNumber;
   writes.set(id,entry);
-  function failed(){
-    if(writes.get(id)!==entry)return;
-    failures.set(id,entry);displayFailures();$('save').textContent='Chapter save failed.';
+  refreshHistory();
+  if(activeChapterWrites.has(id))return;
+  activeChapterWrites.add(id);
+  let conflict=false,committed,built=null,putError=null;
+  function failed(error){
+    activeChapterWrites.delete(id);
+    const latest=writes.get(id);
+    if(!latest)return;
+    // Storage is too full to add a version: save the live chapter text without a new version.
+    if(!conflict&&error?.name==='QuotaExceededError'&&built?.added&&!latest.skipHistory){
+      latest.skipHistory=true;latest.historySkippedForQuota=true;writeChapter(id,latest);return;
+    }
+    latest.conflict=conflict;
+    failures.set(id,latest);displayFailures();
+    $('save').textContent=(conflict?'Save conflict — copy unsaved writing.':'Chapter save failed.')+(latest.journalOk?' Recovery copy stored locally.':' Recovery copy unavailable; keep this window open.');
+    if(latest.historyMode)$('sr-version-status').textContent='Version operation could not be saved.';
+    refreshHistory();
+    if(!conflict && ['AbortError','UnknownError'].includes(error?.name) && (latest.attempts||0)<2){
+      latest.attempts=(latest.attempts||0)+1;
+      setTimeout(()=>{if(writes.get(id)===latest&&!activeChapterWrites.has(id))writeChapter(id,latest);},500*latest.attempts);
+    }
   }
   try{
-    const tx=db.transaction('texts','readwrite');
-    tx.objectStore('texts').put(entry.content,id);$('save').textContent='Saving…';
-    tx.onabort=failed;
-    tx.oncomplete=()=>{
-      if(writes.get(id)!==entry)return;
-      writes.delete(id);if(failures.delete(id))displayFailures();
-      $('save').textContent=savedMessage();
+    const tx=db.transaction('texts','readwrite'), store=tx.objectStore('texts');
+    const read=store.get(id);
+    $('save').textContent=entry.journalOk?'Saving…':'Saving… (recovery copy unavailable)';
+    read.onsuccess=()=>{
+      if(JSON.stringify(read.result)!==chapterBaselines.get(id)){
+        conflict=true;tx.abort();return;
+      }
+      built=buildChapterRecord(read.result,entry);committed=built.record;
+      try{store.put(committed,id);}catch(error){putError=error;tx.abort();}
     };
-  }catch{failed();}
+    tx.onabort=()=>failed(putError||tx.error);
+    tx.oncomplete=()=>{
+      activeChapterWrites.delete(id);
+      chapterBaselines.set(id,JSON.stringify(committed));
+      if(chapter?.id===id){chapter.history=committed.history;}
+      if(failures.delete(id))displayFailures();
+      // Report this version operation even if newer typing is already waiting to be saved.
+      if(chapter?.id===id)reportVersionOperation(entry,built);
+      const latest=writes.get(id);
+      if(latest!==entry){if(latest)writeChapter(id,latest);return;}
+      writes.delete(id);clearJournal(id);
+      $('save').textContent=savedMessage();refreshHistory(chapter?.id===id&&entry.historyMode==='manual'&&built.added);
+    };
+  }catch(error){failed(error);}
 }
-function saveText(){
+function reportVersionOperation(entry,built){
+  const status=$('sr-version-status'),quota=' Storage is full, so no new version was kept. Your chapter text was saved.';
+  if(entry.historyMode==='manual'){
+    status.textContent=built.added?'Version saved.':entry.historySkippedForQuota?'Version not saved.'+quota:
+      built.rejected==='count'?'Version not saved: '+manualVersionLimit+' kept versions is the limit. Delete a version you no longer need, then save again. Your chapter text was saved.':
+      'Version not saved: the 4 MiB version budget is full of kept versions. Delete a version you no longer need, then save again. Your chapter text was saved.';
+  }else if(entry.historyMode==='restore')status.textContent='Version restored. Your replaced writing is available under Restore previous draft.'+(entry.historySkippedForQuota?quota:'');
+  else if(entry.historyMode==='delete')status.textContent=built.deleted?'Version deleted.':'That version was already removed.';
+  else if(entry.historySkippedForQuota)status.textContent='Automatic version skipped.'+quota;
+}
+function saveText(historyMode=null,deleteVersion=null){
   const content={text:chapter.text,ranges:chapter.ranges||[],previous:chapter.previous||null};
-  const entry={label:book.title+' · '+chapter.title,content};
+  const entry={label:book.title+' · '+chapter.title,bookTitle:book.title,chapterTitle:chapter.title,cast:book.cast||[],narrator:book.narrator,historyMode,deleteVersion,content:JSON.parse(JSON.stringify(content))};
+  entry.journalOk=journalDraft(chapter.id,entry);
   if(failures.has(chapter.id)){failures.set(chapter.id,entry);displayFailures();}
   writeChapter(chapter.id,entry);
 }
 function refreshDraft(){ $('restoreDraft').hidden=!chapter.previous; }
 $('restoreDraft').onclick=()=>{
   if(!chapter.previous || !confirm('Restore the previous draft of this chapter? The current text will become the previous draft.'))return;
-  stop();
-  const old={text:chapter.text,ranges:chapter.ranges||[]};
-  Object.assign(chapter,chapter.previous);chapter.previous=old;editingSession=true;
-  $('text').value=chapter.text;clearUndo();refreshSentences();localWrite('time-'+chapter.id,0);cover();showResume();saveText();refreshDraft();
+  if(writes.has(chapter.id)||failures.has(chapter.id))return;
+  restoreChapterVersion(chapter.previous);
 };
 function metadata(b){
   return {...b,chapters:b.chapters.map(({id,title})=>({id,title}))};
@@ -214,7 +583,7 @@ function refreshChapterOrderControls(){
   $('sr-chapter-retry').hidden=!book||!failedMetadata.has(book.id);
 }
 function show(){
-  editingSession=false;refreshDraft();
+  editingSession=false;refreshDraft();$('sr-version-status').textContent='';historySelection=null;cancelVersionRestore();refreshHistory();$('save').textContent=savedMessage();
   clearUndo();
   stop();$('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
@@ -226,6 +595,7 @@ function show(){
   localWrite('chapter-'+book.id,chapter.id);
   localWrite('selection',{book:book.id,chapter:chapter.id});
   $('editChapters').replaceChildren(...Array.from($('chapters').options,o=>new Option(o.text,o.value)));$('editChapters').value=chapter.id;$('sr-chapter-status').textContent='';refreshChapterOrderControls();drawCast();applyPrefs();refreshSentences(); showResume();void showDownload();if(!$('listen').hidden)void checkReady();
+  $('sr-find-status').textContent='';$('sr-writing-book-status').textContent='';$('sr-goal-status').textContent='';refreshWritingTools(true);
   document.dispatchEvent(new Event('sr-library-selection'));
 }
 async function selectBook(id,preferred){
@@ -240,7 +610,8 @@ async function selectBook(id,preferred){
   if(!choice)return;
   const text=await result(db.transaction('texts').objectStore('texts').get(choice.id));
   if(token!==switching)return;
-  book=next; chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)}; show();
+  if(!writes.has(choice.id))chapterBaselines.set(choice.id,JSON.stringify(text));
+  book=next; chapter={...choice,...chapterContent(text),...chapterContent(writes.get(choice.id)?.content||text)}; show();
 }
 async function selectChapter(id){
   const token=++switching;
@@ -248,7 +619,8 @@ async function selectChapter(id){
   const choice=book.chapters.find(c=>c.id===id);
   const text=await result(db.transaction('texts').objectStore('texts').get(id));
   if(token!==switching)return false;
-  chapter={...choice,...chapterContent(writes.get(choice.id)?.content||text)};show();return true;
+  if(!writes.has(choice.id))chapterBaselines.set(choice.id,JSON.stringify(text));
+  chapter={...choice,...chapterContent(text),...chapterContent(writes.get(choice.id)?.content||text)};show();return true;
 }
 function startBook(){
   ++switching;
@@ -291,6 +663,11 @@ async function init(){
   await selectBook(first.id,first.id===last.book?last.chapter:null);
 }
 $('newBook').onclick=()=>{startBook();view(true);$('title').focus();};
+$('sr-writing-new-book').onclick=()=>{
+  if(libraryBusy()||pendingLibrarySaves()){$('sr-writing-book-status').textContent='Finish saving or recover unsaved writing before starting a new book.';return;}
+  $('newBook').click();
+};
+$('sr-open-history').onclick=()=>{const panel=$('sr-history');panel.open=true;panel.querySelector('summary').focus();panel.scrollIntoView({block:'nearest'});};
 $('editChapters').onchange=()=>selectChapter($('editChapters').value);
 $('books').onchange=()=>selectBook($('books').value);
 $('chapters').onchange=()=>selectChapter($('chapters').value);
@@ -323,18 +700,8 @@ $('sr-chapter-later').onclick=()=>changeChapterOrder(1);
 $('sr-chapter-retry').onclick=()=>{if(db&&book)saveChapterOrder(book);};
 $('title').oninput=()=>{book.title=$('title').value;$('books').selectedOptions[0].text=book.title;cover();save();};
 $('heading').oninput=()=>{chapter.title=$('heading').value;book.chapters.find(c=>c.id===chapter.id).title=chapter.title;$('chapters').selectedOptions[0].text=chapter.title;$('editChapters').selectedOptions[0].text=chapter.title;cover();save();};
-$('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
-  let start=0,tail=0;
-  while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
-  while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
-  const removed=old.length-start-tail;
-  if(old && old!==next && (!editingSession || event?.inputType==='insertFromPaste' || (removed>1 && removed>=old.length/2))){
-    chapter.previous={text:old,ranges:chapter.ranges||[]};
-  }
-  editingSession=true;refreshDraft();
-  const shift=next.length-old.length;
-  const end=old.length-tail;
-  chapter.ranges=(chapter.ranges||[]).flatMap(r=>{
+function shiftWritingRanges(ranges,start,end,shift){
+  return ranges.flatMap(r=>{
     if(r.end<=start)return [r];
     if(r.start>=end)return [{...r,start:r.start+shift,end:r.end+shift}];
     // An edit within one line inherits that speaker. Across speakers only
@@ -346,8 +713,94 @@ $('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
     if(r.end>end)return [{...r,start:end+shift,end:r.end+shift}];
     return [];
   });
+}
+function writingMatches(){
+  const q=$('sr-find-query').value;if(!q||!chapter)return [];
+  const matches=[];let i=0;
+  while((i=chapter.text.indexOf(q,i))!==-1){matches.push(i);i+=q.length;}
+  return matches;
+}
+function refreshWritingTools(resetGoal=false){
+  if(!chapter)return;
+  const text=chapter.text,wordCount=typeof countStoryWords==='function'?countStoryWords(text):text.trim().split(/\s+/).filter(Boolean).length;
+  $('sr-word-count').textContent=wordCount.toLocaleString()+' '+(wordCount===1?'word':'words');
+  $('sr-char-count').textContent=text.length.toLocaleString()+' characters';
+  const stored=localRead('writing-goal-'+chapter.id,0),goal=Number.isInteger(stored)&&stored>0&&stored<=1000000?stored:0;
+  if(resetGoal===true)$('sr-writing-goal').value=goal||'';
+  const percent=goal?wordCount/goal*100:0;
+  const percentLabel=percent>0&&percent<0.01?'<0.01':percent.toLocaleString(undefined,{maximumFractionDigits:2});
+  $('sr-goal-progress').textContent=goal?wordCount.toLocaleString()+' / '+goal.toLocaleString()+' words ('+percentLabel+'%)':'No chapter word goal set.';
+  const bar=$('sr-goal-bar');bar.hidden=!goal;bar.max=goal||1;bar.value=Math.min(wordCount,goal||1);
+  $('sr-goal-remaining').textContent=goal?(wordCount>=goal?'Goal reached!':(goal-wordCount).toLocaleString()+' words remaining'):'';
+}
+function nextWritingMatch(){
+  const q=$('sr-find-query').value,matches=writingMatches(),field=$('text');
+  if(!matches.length){$('sr-find-status').textContent=q?'No matches.':'Enter text to find.';return;}
+  const i=matches.find(x=>x>=field.selectionEnd)??matches[0];
+  field.focus();field.setSelectionRange(i,i+q.length);
+  $('sr-find-status').textContent='Match '+(matches.indexOf(i)+1)+' of '+matches.length+'.';
+}
+function replaceWritingMatches(all){
+  if(!chapter)return;
+  const q=$('sr-find-query').value,replacement=$('sr-replace-text').value,matches=writingMatches(),field=$('text');
+  if(!matches.length){$('sr-find-status').textContent=q?'No matches.':'Enter text to find.';return;}
+  let positions=matches;
+  if(!all){
+    const selected=matches.includes(field.selectionStart)&&field.selectionEnd===field.selectionStart+q.length;
+    if(!selected){nextWritingMatch();return;}
+    positions=[field.selectionStart];
+  }else if(!confirm('Replace '+matches.length+' matching occurrence(s) in this chapter?'))return;
+  if(q===replacement){$('sr-find-status').textContent='Find and replacement text are identical.';return;}
+  stop();
+  chapter.previous=historySnapshot(chapter);
+  let text=chapter.text,ranges=chapter.ranges||[];
+  // Apply from the end so earlier offsets stay stable; unchanged dialogue is preserved.
+  for(const i of positions.slice().reverse()){
+    ranges=shiftWritingRanges(ranges,i,i+q.length,replacement.length-q.length);
+    text=text.slice(0,i)+replacement+text.slice(i+q.length);
+  }
+  chapter.text=text;chapter.ranges=ranges;editingSession=true;field.value=text;
+  localWrite('time-'+chapter.id,0);saveText('restore');refreshDraft();clearUndo();refreshSentences();cover();showResume();
+  field.dispatchEvent(new Event('sr-writing-restored'));refreshWritingTools();
+  $('sr-find-status').textContent='Replaced '+positions.length+' occurrence(s). Previous draft retained.';
+}
+$('sr-find-next').onclick=nextWritingMatch;
+$('sr-replace-one').onclick=()=>replaceWritingMatches(false);
+$('sr-replace-all').onclick=()=>replaceWritingMatches(true);
+$('sr-find-query').oninput=()=>{$('sr-find-status').textContent=writingMatches().length+' match(es).';};
+function applyWritingGoal(){
+  if(!chapter)return;
+  const raw=$('sr-writing-goal').value.trim(),n=raw===''?0:Number(raw);
+  if((raw!==''&&!/^\d+$/.test(raw))||!Number.isInteger(n)||n<0||n>1000000){$('sr-goal-status').textContent='Enter a whole number between 0 and 1,000,000.';return;}
+  if(localWrite('writing-goal-'+chapter.id,n)){
+    refreshWritingTools(true);$('sr-goal-status').textContent=n?'Goal saved: '+n.toLocaleString()+' words.':'Goal cleared.';
+  }else $('sr-goal-status').textContent='Goal could not be saved on this device.';
+}
+$('sr-apply-goal').onclick=applyWritingGoal;
+$('sr-writing-goal').oninput=()=>{$('sr-goal-status').textContent='Press Set goal to apply.';};
+$('sr-writing-goal').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyWritingGoal();}};
+function setWritingFocus(active){
+  $('sr-main').classList.toggle('sr-focus-mode',active);$('sr-focus-toggle').setAttribute('aria-pressed',String(active));
+  $('sr-focus-toggle').textContent=active?'Exit focus mode':'Focus mode';
+  if(active)$('text').focus();else $('sr-focus-toggle').focus();
+}
+$('sr-focus-toggle').onclick=()=>setWritingFocus($('sr-focus-toggle').getAttribute('aria-pressed')!=='true');
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sr-main').dataset.srCurrent==='write'&&$('sr-focus-toggle').getAttribute('aria-pressed')==='true'){event.preventDefault();setWritingFocus(false);}});
+$('text').addEventListener('sr-writing-restored',refreshWritingTools);
+$('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
+  let start=0,tail=0;
+  while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
+  while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
+  const removed=old.length-start-tail;
+  if(old && old!==next && (!editingSession || event?.inputType==='insertFromPaste' || (removed>1 && removed>=old.length/2))){
+    chapter.previous={text:old,ranges:chapter.ranges||[]};
+  }
+  editingSession=true;refreshDraft();
+  const shift=next.length-old.length;
+  const end=old.length-tail;
+  chapter.ranges=shiftWritingRanges(chapter.ranges||[],start,end,shift);
   if(!next.trim() || (old && removed===old.length))localWrite('time-'+chapter.id,0);
-  chapter.text=next;if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();saveText();};
+  chapter.text=next;saveText();refreshWritingTools();if(event?.inputType==='insertFromPaste')warmNarrator();clearUndo();refreshSentences();cover();showResume();};
 $('colour').oninput=()=>{book.colour=$('colour').value;book.image='';cover();save();};
 $('photo').onchange=async e=>{
   const target=book,file=e.target.files[0];if(!file)return;
@@ -695,5 +1148,5 @@ setUpDownloads();
 initVolume();
 initAccessibility();
 initDeviceSpeech();
-init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>{if(!el.closest('[data-sr-screen="account"]'))el.disabled=false;});refreshChapterOrderControls();window.srLibraryReady=true;document.dispatchEvent(new Event('sr-library-ready'));})
+init().then(()=>{document.querySelectorAll('button,input,select,textarea').forEach(el=>{if(!el.closest('[data-sr-screen="account"]'))el.disabled=false;});refreshChapterOrderControls();refreshHistory();showJournalRecovery();$('save').textContent=savedMessage();window.srLibraryReady=true;document.dispatchEvent(new Event('sr-library-ready'));})
 .catch(()=>status('The local bookshelf could not open. Keep existing browser storage and try reopening the reader.'));

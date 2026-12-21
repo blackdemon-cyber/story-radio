@@ -105,5 +105,117 @@ module.exports=async function checkCoreReader(browser){
         result(tx.objectStore('shelf').count('incoming')),libraryBusy()]);
     });
     assert.deepEqual(collision,['newer draft',0,0,false]);
+    // Explicit versions survive reload, and restoring keeps the current draft.
+    await page.evaluate(()=>{
+      $('sr-version-save').click();
+    });
+    await page.waitForFunction(()=>!writes.size&&$('sr-version-status').textContent==='Version saved.');
+    await page.evaluate(()=>{ $('text').value='A newer revision';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'})); });
+    await page.waitForFunction(()=>!writes.size);
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
+    const history=await page.evaluate(()=>chapter.history.map(v=>v.text));
+    assert.ok(history.includes('She said  and goodbye.'));
+    await page.evaluate(()=>{const i=chapter.history.findIndex(v=>v.text==='She said  and goodbye.');$('sr-version-select').value=String(i);$('sr-version-select').onchange();});
+    assert.equal(await page.locator('#sr-version-preview').inputValue(),'She said  and goodbye.');
+    await page.evaluate(()=>{$('sr-version-restore').click();});
+    assert.equal(await page.locator('#sr-version-confirm').evaluate(el=>el.hidden),false);
+    await page.evaluate(()=>$('sr-version-confirm-no').click());
+    assert.equal(await page.evaluate(()=>chapter.text),'A newer revision');
+    await page.evaluate(()=>{$('sr-version-restore').click();$('sr-version-confirm-yes').click();});
+    await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,chapter.ranges[0]?.name]),['She said  and goodbye.','A newer revision','Jay']);
+    // Editor search, replacement, goals and focus preserve the existing chapter.
+    await page.evaluate(()=>{view(true);$('sr-find-query').value='goodbye';$('sr-replace-text').value='farewell';$('text').setSelectionRange(0,0);$('sr-find-next').click();});
+    assert.equal(await page.evaluate(()=>$('text').value.slice($('text').selectionStart,$('text').selectionEnd)),'goodbye');
+    await page.evaluate(()=>$('sr-replace-one').click());await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.ranges.map(r=>chapter.text.slice(r.start,r.end)),chapter.previous.text]),['She said  and farewell.',['farewell'],'She said  and goodbye.']);
+    await page.evaluate(()=>{$('sr-writing-goal').value='100';$('sr-apply-goal').click();$('sr-focus-toggle').click();});
+    assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'true');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#sr-focus-toggle').getAttribute('aria-pressed'),'false');
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
+    assert.equal(await page.locator('#sr-writing-goal').inputValue(),'100');
+    await page.evaluate(()=>{
+      $('text').value='One two one';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+    });
+    await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[$('sr-word-count').textContent,$('sr-char-count').textContent,$('sr-goal-progress').textContent]),['3 words','11 characters','3 / 100 words (3%)']);
+    await page.evaluate(()=>{$('sr-find-query').value='one';$('sr-replace-text').value='three';});
+    page.once('dialog',d=>d.accept());
+    await page.evaluate(()=>$('sr-replace-all').click());await page.waitForFunction(()=>!writes.size);
+    assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,$('sr-char-count').textContent]),['One two three','One two one','13 characters']);
+    // Small goals and large goals reflect actual words, not spaces or rounded whole percentages.
+    await page.evaluate(()=>{$('sr-writing-goal').value='2000';$('sr-apply-goal').click();});
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'3 / 2,000 words (0.15%)');
+    await page.evaluate(()=>{$('text').value='One two three    ';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));});
+    await page.waitForFunction(()=>!writes.size);
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'3 / 2,000 words (0.15%)');
+    await page.evaluate(()=>{$('text').value='One two three four';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));});
+    await page.waitForFunction(()=>!writes.size);
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'4 / 2,000 words (0.2%)');
+    await page.evaluate(()=>{$('sr-writing-goal').value='200';$('sr-apply-goal').click();});
+    assert.equal(await page.locator('#sr-goal-progress').textContent(),'4 / 200 words (2%)');
+    await page.evaluate(()=>{view(true);$('sr-open-history').click();});
+    assert.equal(await page.locator('#sr-history').evaluate(el=>el.open),true);
+    // A second writer changes the current chapter after the editor loaded it.
+    await page.evaluate(async()=>{
+      const tx=db.transaction('texts','readwrite');
+      tx.objectStore('texts').put({text:'Newer saved manuscript',ranges:[]},chapter.id);
+      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject;});
+      $('text').value='My conflicting unsaved manuscript';
+      $('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+    });
+    await page.waitForFunction(()=>failures.get(chapter.id)?.conflict);
+    const protectedDraft=await page.evaluate(async()=>{
+      const stored=await result(db.transaction('texts').objectStore('texts').get(chapter.id));
+      return [stored.text,failures.get(chapter.id).content.text,$('unsaved').hidden,
+        $('unsavedList').querySelector('button').disabled,pendingLibrarySaves()];
+    });
+    assert.deepEqual(protectedDraft,['Newer saved manuscript','My conflicting unsaved manuscript',false,true,true]);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(journalKey(chapter.id))).content.text),'My conflicting unsaved manuscript');
+    // Reload with the failed save still outstanding. Recovery must not overwrite the newer saved manuscript.
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);
+    assert.equal(await page.evaluate(()=>chapter.text),'Newer saved manuscript');
+    assert.equal(await page.locator('#sr-recovery-list textarea').inputValue(),'My conflicting unsaved manuscript');
+    await page.evaluate(()=>$('sr-recovery-list').querySelector('button').click());
+    await page.waitForFunction(()=>$('sr-recovery-status').textContent.includes('Recovered as a separate book'));
+    const recoveryCheck=await page.evaluate(async()=>{
+      const stored=await result(db.transaction('texts').objectStore('texts').get(chapter.id));
+      const recovered=books.find(b=>b.title.endsWith('(recovered draft)'));
+      const rec=await result(db.transaction('books').objectStore('books').get(recovered.id));
+      const text=await result(db.transaction('texts').objectStore('texts').get(rec.chapters[0].id));
+      return [stored.text,text.text,$('sr-recovery').hidden];
+    });
+    assert.deepEqual(recoveryCheck,['Newer saved manuscript','My conflicting unsaved manuscript',true]);
+    // Walkthrough starts on first visit, is skippable, and never modifies actual manuscripts.
+    await page.evaluate(()=>view(true));
+    assert.equal(await page.locator('#sr-tutorial-welcome').evaluate(el=>el.hidden),false);
+    const tutorialBefore=await page.evaluate(()=>[book.id,chapter.id,chapter.text,books.length,localRead('writing-goal-'+chapter.id,0)]);
+    await page.locator('#sr-tutorial-start').click();
+    await page.locator('#sr-tutorial-next').click();await page.locator('#sr-tutorial-next').click();
+    await page.locator('#sr-practice-set').click();
+    assert.equal(await page.locator('#sr-practice-count').textContent(),'6 / 10 words');
+    await page.locator('#sr-practice-text').fill('One two three    ');
+    assert.equal(await page.locator('#sr-practice-count').textContent(),'3 / 10 words');
+    await page.locator('#sr-tutorial-next').click();
+    await page.locator('#sr-practice-save').click();await page.locator('#sr-practice-edit').click();await page.locator('#sr-practice-restore').click();
+    assert.equal(await page.locator('#sr-practice-version-text').inputValue(),'The young knight entered the castle.');
+    await page.locator('#sr-tutorial-next').click();await page.locator('#sr-practice-replace').click();
+    assert.equal(await page.locator('#sr-practice-find-text').inputValue(),'The wizard saw another wizard.');
+    await page.locator('#sr-tutorial-exit').click();
+    assert.deepEqual(await page.evaluate(()=>[book.id,chapter.id,chapter.text,books.length,localRead('writing-goal-'+chapter.id,0)]),tutorialBefore);
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);await page.evaluate(()=>view(true));
+    assert.equal(await page.locator('#sr-tutorial-welcome').evaluate(el=>el.hidden),true);
+    await page.locator('#sr-tutorial-reopen').click();await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#sr-writing-tutorial').evaluate(el=>el.open),false);
+    // New Book is directly accessible in Writing Studio; the previous manuscript stays intact.
+    const oldBook=await page.evaluate(()=>[book.id,chapter.id,books.length]);
+    await page.evaluate(()=>view(true));
+    await page.locator('#sr-writing-new-book').click();
+    await page.waitForFunction(()=>!pendingLibrarySaves());
+    assert.deepEqual(await page.evaluate(()=>[book.title,chapter.text,books.length]),['Untitled book','',oldBook[2]+1]);
+    assert.notEqual(await page.evaluate(()=>book.id),oldBook[0]);
+    assert.equal(await page.evaluate(async id=>(await result(db.transaction('texts').objectStore('texts').get(id))).text,oldBook[1]),'Newer saved manuscript');
+
   }finally{await page.close();}
 };
