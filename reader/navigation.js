@@ -53,6 +53,7 @@ function installStoryNavigation(doc){
     if(route==="voices"){get("voiceSettings").open=true;refreshVoice();}
     if(route==="discover")renderDiscover();
     if(focusHeading)focus(heading);
+    doc.dispatchEvent(new CustomEvent("sr-route-rendered",{detail:route}));
   }
   function navigate(route,{backward=false,focusHeading=true,fromReader=false}={}){
     if(!ready)return false;

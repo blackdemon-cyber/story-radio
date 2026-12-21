@@ -117,8 +117,11 @@ module.exports=async function checkCoreReader(browser){
     assert.ok(history.includes('She said  and goodbye.'));
     await page.evaluate(()=>{const i=chapter.history.findIndex(v=>v.text==='She said  and goodbye.');$('sr-version-select').value=String(i);$('sr-version-select').onchange();});
     assert.equal(await page.locator('#sr-version-preview').inputValue(),'She said  and goodbye.');
-    page.once('dialog',d=>d.accept());
-    await page.evaluate(()=>$('sr-version-restore').click());
+    await page.evaluate(()=>{$('sr-version-restore').click();});
+    assert.equal(await page.locator('#sr-version-confirm').evaluate(el=>el.hidden),false);
+    await page.evaluate(()=>$('sr-version-confirm-no').click());
+    assert.equal(await page.evaluate(()=>chapter.text),'A newer revision');
+    await page.evaluate(()=>{$('sr-version-restore').click();$('sr-version-confirm-yes').click();});
     await page.waitForFunction(()=>!writes.size);
     assert.deepEqual(await page.evaluate(()=>[chapter.text,chapter.previous.text,chapter.ranges[0]?.name]),['She said  and goodbye.','A newer revision','Jay']);
     // Editor search, replacement, goals and focus preserve the existing chapter.
@@ -184,6 +187,27 @@ module.exports=async function checkCoreReader(browser){
       return [stored.text,text.text,$('sr-recovery').hidden];
     });
     assert.deepEqual(recoveryCheck,['Newer saved manuscript','My conflicting unsaved manuscript',true]);
+    // Walkthrough starts on first visit, is skippable, and never modifies actual manuscripts.
+    await page.evaluate(()=>view(true));
+    assert.equal(await page.locator('#sr-tutorial-welcome').evaluate(el=>el.hidden),false);
+    const tutorialBefore=await page.evaluate(()=>[book.id,chapter.id,chapter.text,books.length,localRead('writing-goal-'+chapter.id,0)]);
+    await page.locator('#sr-tutorial-start').click();
+    await page.locator('#sr-tutorial-next').click();await page.locator('#sr-tutorial-next').click();
+    await page.locator('#sr-practice-set').click();
+    assert.equal(await page.locator('#sr-practice-count').textContent(),'6 / 10 words');
+    await page.locator('#sr-practice-text').fill('One two three    ');
+    assert.equal(await page.locator('#sr-practice-count').textContent(),'3 / 10 words');
+    await page.locator('#sr-tutorial-next').click();
+    await page.locator('#sr-practice-save').click();await page.locator('#sr-practice-edit').click();await page.locator('#sr-practice-restore').click();
+    assert.equal(await page.locator('#sr-practice-version-text').inputValue(),'The young knight entered the castle.');
+    await page.locator('#sr-tutorial-next').click();await page.locator('#sr-practice-replace').click();
+    assert.equal(await page.locator('#sr-practice-find-text').inputValue(),'The wizard saw another wizard.');
+    await page.locator('#sr-tutorial-exit').click();
+    assert.deepEqual(await page.evaluate(()=>[book.id,chapter.id,chapter.text,books.length,localRead('writing-goal-'+chapter.id,0)]),tutorialBefore);
+    await page.reload();await page.waitForFunction(()=>window.srLibraryReady);await page.evaluate(()=>view(true));
+    assert.equal(await page.locator('#sr-tutorial-welcome').evaluate(el=>el.hidden),true);
+    await page.locator('#sr-tutorial-reopen').click();await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#sr-writing-tutorial').evaluate(el=>el.open),false);
     // New Book is directly accessible in Writing Studio; the previous manuscript stays intact.
     const oldBook=await page.evaluate(()=>[book.id,chapter.id,books.length]);
     await page.evaluate(()=>view(true));

@@ -144,23 +144,54 @@ function buildChapterRecord(stored,entry){
   while(history.length>historyLimit||JSON.stringify(history).length*2>historyBytes)history.pop();
   return {record:{...next,history},added};
 }
-function refreshHistory(){
-  const select=$('sr-version-select'),previous=select.value;
-  const history=Array.isArray(chapter?.history)?chapter.history:[];
-  select.replaceChildren(...history.map((v,i)=>new Option(new Date(v.at).toLocaleString()+' · '+v.text.length+' characters',String(i))));
-  if(previous!==''&&Number(previous)<history.length)select.value=previous;
-  $('sr-version-preview').value=history[Number(select.value)]?.text||'';
+let historySelection=null, pendingVersionRestore=null;
+const versionIdentity=v=>v?JSON.stringify([v.at,v.text,v.ranges]):null;
+function cancelVersionRestore(){
+  pendingVersionRestore=null;$('sr-version-confirm').hidden=true;
+}
+function refreshHistory(selectNewest=false){
+  const select=$('sr-version-select'), history=Array.isArray(chapter?.history)?chapter.history:[];
   const busy=!chapter||writes.has(chapter.id)||failures.has(chapter.id);
+  let index=selectNewest===true?0:history.findIndex(v=>versionIdentity(v)===historySelection);
+  if(index<0)index=0;
+  select.replaceChildren(...history.map((v,i)=>new Option((i===0?'Newest · ':'')+new Date(v.at).toLocaleString()+' · '+v.text.length+' characters',String(i))));
+  if(history.length)select.value=String(index);
+  historySelection=versionIdentity(history[index]);
+  $('sr-version-preview').value=history[index]?.text||'';
+  $('sr-version-count').textContent=history.length?history.length+' saved version(s) for this chapter.':'No saved versions yet. Write a chapter and choose Save current version.';
+  $('sr-version-availability').textContent=chapter&&failures.has(chapter.id)?'Resolve the unsaved chapter warning before using version history.':busy?'Waiting for chapter autosave to finish.':'Ready.';
   $('sr-version-save').disabled=busy;
   $('sr-version-restore').disabled=busy||!history.length;
   select.disabled=!history.length;
+  if(busy||pendingVersionRestore?.key!==historySelection)cancelVersionRestore();
 }
-$('sr-version-select').onchange=()=>{$('sr-version-preview').value=chapter.history?.[Number($('sr-version-select').value)]?.text||'';};
-$('sr-version-save').onclick=()=>{if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;$('sr-version-status').textContent='Saving version…';saveText('manual');};
+$('sr-version-select').onchange=()=>{
+  const v=chapter.history?.[Number($('sr-version-select').value)];historySelection=versionIdentity(v);
+  $('sr-version-preview').value=v?.text||'';cancelVersionRestore();
+};
+$('sr-version-save').onclick=()=>{
+  if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;
+  cancelVersionRestore();$('sr-version-status').textContent='Saving version…';saveText('manual');
+};
 $('sr-version-restore').onclick=()=>{
   if(!chapter||writes.has(chapter.id)||failures.has(chapter.id))return;
   const selected=chapter.history?.[Number($('sr-version-select').value)];
-  if(!selected||!confirm('Restore this version? Your current writing will be kept as the previous draft.'))return;
+  if(!selected)return;
+  if(JSON.stringify(historySnapshot(selected))===JSON.stringify(historySnapshot(chapter))){
+    $('sr-version-status').textContent='This version already matches your current chapter.';return;
+  }
+  pendingVersionRestore={chapterId:chapter.id,key:versionIdentity(selected),current:JSON.stringify(historySnapshot(chapter))};
+  $('sr-version-confirm').hidden=false;$('sr-version-confirm-text').textContent='Restore the selected version ('+selected.text.length+' characters)? Your current writing will be kept as the previous draft.';
+  $('sr-version-confirm-yes').focus();
+};
+$('sr-version-confirm-no').onclick=()=>{cancelVersionRestore();$('sr-version-restore').focus();};
+$('sr-version-confirm-yes').onclick=()=>{
+  const request=pendingVersionRestore;
+  const selected=chapter?.history?.find(v=>versionIdentity(v)===request?.key);
+  cancelVersionRestore();
+  if(!request||!selected||chapter.id!==request.chapterId||writes.has(chapter.id)||failures.has(chapter.id)||JSON.stringify(historySnapshot(chapter))!==request.current){
+    $('sr-version-status').textContent='The chapter changed. Select the version again after saving.';return;
+  }
   restoreChapterVersion(selected);
 };
 function restoreChapterVersion(selected){
@@ -231,8 +262,8 @@ function writeChapter(id,entry){
       if(latest!==entry){if(latest)writeChapter(id,latest);return;}
       writes.delete(id);clearJournal(id);
       if(chapter?.id===id&&entry.historyMode==='manual')$('sr-version-status').textContent=historyAdded?'Version saved.':'Version too large to retain within the history limit.';
-      if(chapter?.id===id&&entry.historyMode==='restore')$('sr-version-status').textContent='Previous draft retained.';
-      $('save').textContent=savedMessage();refreshHistory();
+      if(chapter?.id===id&&entry.historyMode==='restore')$('sr-version-status').textContent='Version restored. Your replaced writing is available under Restore previous draft.';
+      $('save').textContent=savedMessage();refreshHistory(chapter?.id===id&&entry.historyMode==='manual');
     };
   }catch(error){failed(error);}
 }
@@ -357,7 +388,7 @@ function refreshChapterOrderControls(){
   $('sr-chapter-retry').hidden=!book||!failedMetadata.has(book.id);
 }
 function show(){
-  editingSession=false;refreshDraft();$('sr-version-status').textContent='';$('sr-version-select').value='';refreshHistory();$('save').textContent=savedMessage();
+  editingSession=false;refreshDraft();$('sr-version-status').textContent='';historySelection=null;cancelVersionRestore();refreshHistory();$('save').textContent=savedMessage();
   clearUndo();
   stop();$('books').replaceChildren(...books.map(b=>new Option(b.title||'Untitled book',b.id)));
   $('chapters').replaceChildren(...book.chapters.map((c,i)=>new Option((i+1)+' · '+c.title,c.id)));
