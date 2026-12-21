@@ -66,9 +66,27 @@ async function open(browser,{progressive=true,policy='always',speed}={}){
   },[TEXT,speed]);
   return {context,page};
 }
-const until=(page,fn,arg,timeout=20000)=>page.waitForFunction(fn,arg,{timeout,polling:20});
+// On timeout, report the player state so a CI failure shows where playback stopped.
+const until=async(page,fn,arg,timeout=20000)=>{
+  try{return await page.waitForFunction(fn,arg,{timeout,polling:20});}
+  catch(e){
+    const state=await page.evaluate(()=>{const p=activeProgressive;return {status:$('status').textContent,button:$('play').textContent,
+      paused:audio.paused,readyState:audio.readyState,error:audio.error?.code??null,src:(audio.getAttribute('src')||'').slice(0,20),generating,
+      progressive:p&&{started:p.started,want:p.want,buffering:p.buffering,loading:p.loading,failed:p.failed,complete:p.complete,handedOff:p.handedOff,
+        pending:p.pending,lastTime:p.lastTime,seg:p.seg,prepared:p.preparedSeconds()},events:__tts.events.slice(-8)};}).catch(x=>'unavailable: '+x.message);
+    throw new Error(e.message+'\nPlayer state: '+JSON.stringify(state));
+  }
+};
 const start=page=>page.evaluate(()=>{window.__read=read();window.__read.catch(e=>console.error(e));return spokenGroups().length;});
-const release=(page,n)=>page.evaluate(n=>__release(n),n);
+// Waits for each request: read() hashes and checks caches before it asks for the first group.
+const release=(page,n)=>page.evaluate(async n=>{
+  const deadline=performance.now()+20000;
+  for(let done=0;done<n;){
+    if(__release(1))done++;
+    else if(performance.now()>deadline)throw Error('only '+done+' of '+n+' speech requests arrived');
+    else await new Promise(r=>setTimeout(r,5));
+  }
+},n);
 const releaseAll=page=>page.evaluate(async()=>{for(;;){if(!__release(1)&&!generating)return;await new Promise(r=>setTimeout(r,5));}});
 const handedOver=page=>until(page,()=>!generating&&url&&!activeProgressive&&audio.readyState>=1);
 const fullBytes=page=>page.evaluate(async()=>{
