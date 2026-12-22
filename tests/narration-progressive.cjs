@@ -38,7 +38,8 @@ function installStub(){
     window.createSpeechWorker=stub;
     // Test policy: 'always' starts as soon as anything is prepared; otherwise the real adaptive policy runs.
     const real=StoryNarration.adaptiveDecision;
-    StoryNarration.adaptiveDecision=s=>window.__policy==='always'&&s.bufferedSeconds>0?{play:true,reason:'test'}:real(s);
+    StoryNarration.adaptiveDecision=s=>window.__policy==='always'&&s.bufferedSeconds>0?{play:true,reason:'test'}:
+      window.__policy==='never'&&!s.complete?{play:false,reason:'next-group'}:real(s);
     document.addEventListener('sr-narration-state',e=>tts.events.push(e.detail.state));
     const audio=document.getElementById('audio');
     // __holdMetadata delays "loadedmetadata" of the full recording, to act during the final handover.
@@ -130,12 +131,14 @@ const completeWhilePlaying=async page=>{
   // Precondition: generation is complete while a segment is still playing (the handover has not begun).
   assert.equal(await page.evaluate(()=>!activeProgressive.handedOff&&!audio.paused&&String(activeProgressive.segUrl).startsWith('blob:')),true,'segment still playing at completion');
 };
-const addSecondChapter=page=>page.evaluate(async()=>{
+const addSecondChapter=(page,text='Short second chapter.')=>page.evaluate(async text=>{
   const first=chapter.id;$('add').click();
-  $('text').value='Short second chapter.';$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
+  $('text').value=text;$('text').dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));
   await new Promise(r=>setTimeout(r,300));await selectChapter(first);view(false);localStorage.removeItem('radio:time-'+chapter.id);
   const real=selectChapter;window.__selects=0;window.selectChapter=async id=>{__selects++;return real(id);};
-});
+},text);
+// Several seconds of stub audio, so a test can observe the next chapter playing before it ends.
+const SECOND=PARAGRAPHS.slice(0,3).join('\n\n');
 
 module.exports=async browser=>{
   // Setting off (the default): the unchanged full-chapter path. Its WAV is the reference recording.
@@ -566,6 +569,96 @@ module.exports=async browser=>{
         const after=__tts.metadataListeners();__releaseMetadata();await new Promise(r=>setTimeout(r,100));
         return {before,after,src:audio.getAttribute('src'),status:$('status').textContent};});
       assert.deepEqual(left,{before:1,after:0,src:null,status:'Ready to listen'});
+    }finally{await context.close();}
+  }
+  // Waiting for enough audio is the adaptive policy, not a cancel: the hint says so, nothing is cancelled
+  // without a press, and the full chapter then plays by itself. A press of Cancel preparation is logged.
+  {
+    const {context,page}=await open(browser,{policy:'never'});
+    try{
+      await start(page);await release(page,2);
+      await until(page,()=>/Listening starts automatically/.test($('hint').textContent));
+      assert.equal(await page.evaluate(()=>$('play').textContent),'Cancel preparation');
+      assert.equal(await page.evaluate(()=>generating&&!activeProgressive.started),true);
+      await releaseAll(page);
+      await until(page,()=>!generating&&url&&!audio.paused&&audio.currentTime>0);
+      const log=await page.evaluate(()=>JSON.parse(srNarrationDiagnostics()));
+      const kinds=log.events.map(e=>e.event);
+      assert.equal(kinds.includes('cancel'),false,'no cancel without a press');
+      assert.equal(kinds.includes('stop'),false,'no stop without a press');
+      assert.ok(kinds.filter(k=>k==='decision').length>=2,'decisions are logged');
+      assert.equal(log.events.find(e=>e.event==='attach').autoplay,true);
+      assert.equal(JSON.stringify(log).includes('harbour'),false,'diagnostics hold no chapter text');
+    }finally{await context.close();}
+  }
+  {
+    const {context,page}=await open(browser,{policy:'never'});
+    try{
+      await start(page);await release(page,1);
+      await until(page,()=>generating&&__tts.queue.length>0);
+      await page.evaluate(()=>$('play').click());
+      const after=await page.evaluate(()=>({generating,status:$('status').textContent,events:JSON.parse(srNarrationDiagnostics()).events.map(e=>e.event+(e.by?':'+e.by:'')+(e.reason?':'+e.reason:''))}));
+      assert.equal(after.generating,false);assert.equal(after.status,'Ready to listen');
+      assert.ok(after.events.includes('cancel:button'),after.events.join());
+      assert.ok(after.events.includes('stop:cancel-button'),after.events.join());
+    }finally{await context.close();}
+  }
+  // A device that prepares slower than it plays: the hint explains the late start.
+  {
+    const {context,page}=await open(browser,{policy:'real'});
+    try{
+      await page.evaluate(()=>{const real=performance.now.bind(performance);let skew=0;
+        // Each delivered group appears to take 1 s per character to prepare.
+        const deliver=window.__release;window.__release=n=>{const done=deliver(n);skew+=done*60000;return done;};
+        performance.now=()=>real()+skew;});
+      await start(page);await release(page,1);
+      await until(page,()=>/slower than it plays/.test($('hint').textContent));
+      assert.equal(await page.evaluate(()=>activeProgressive.started),false);
+      await releaseAll(page);await until(page,()=>!generating&&url&&!audio.paused);
+    }finally{await context.close();}
+  }
+
+  // A real natural end advances to the next chapter and the next chapter is audibly playing, with the
+  // setting on and off, for a cold and a cached next chapter.
+  for(const progressive of [true,false])for(const cached of [false,true]){
+    const label='auto-next progressive='+progressive+' cached='+cached;
+    const {context,page}=await open(browser,{progressive,policy:'always'});
+    try{
+      await addSecondChapter(page,SECOND);
+      await page.evaluate(()=>{__tts.auto=true;});
+      if(cached){
+        await page.evaluate(async()=>{await selectChapter(book.chapters[1].id);view(false);window.__read=read();});
+        await until(page,()=>!generating&&url&&!audio.paused);
+        await page.evaluate(async()=>{stop();await selectChapter(book.chapters[0].id);view(false);localStorage.removeItem('radio:time-'+chapter.id);__selects=0;});
+      }
+      const firstRequests=await page.evaluate(()=>__tts.requests);
+      await start(page);
+      await until(page,()=>__selects>=1&&chapter.id===book.chapters[1].id&&!generating&&url&&!audio.paused&&audio.currentTime>0.2,null,30000)
+        .catch(async e=>{const d=await page.evaluate(()=>({selects:__selects,ch:book.chapters.findIndex(c=>c.id===chapter.id),ev:JSON.parse(srNarrationDiagnostics()).events.map(e=>JSON.stringify(e))})).catch(()=>null);throw new Error(label+': '+e.message+'\nDIAG '+JSON.stringify(d));});
+      const after=await page.evaluate(([n])=>({selects:__selects,src:audio.getAttribute('src')===url,status:$('status').textContent,requests:__tts.requests-n,
+        next:JSON.parse(srNarrationDiagnostics()).events.filter(e=>e.event==='next').map(e=>e.result)}),[firstRequests]);
+      assert.equal(after.selects,1,label);assert.equal(after.src,true,label);assert.equal(after.status,'Reading chapter',label);
+      assert.deepEqual(after.next,['selected'],label);
+      // Cached: only the first chapter is prepared again (the second comes from the saved recording or clip cache).
+      if(cached)assert.ok(after.requests<=PARAGRAPHS.length,label+' prepared '+after.requests);
+    }finally{await context.close();}
+  }
+
+  // The next chapter's writing is still being saved (or the save failed): it still plays next,
+  // using the same text the chapter list shows.
+  {
+    const {context,page}=await open(browser,{policy:'always'});
+    try{
+      await addSecondChapter(page);
+      await page.evaluate(async()=>{
+        const next=book.chapters[1].id;
+        const tx=db.transaction('texts','readwrite');tx.objectStore('texts').put('',next);await new Promise(r=>tx.oncomplete=r);
+        writes.set(next,{content:{text:'Pending second chapter. '.repeat(8).trim(),ranges:[]}});
+        __tts.auto=true;
+      });
+      await start(page);
+      await until(page,()=>__selects>=1&&chapter.id===book.chapters[1].id&&!audio.paused&&audio.currentTime>0.2,null,30000);
+      assert.equal(await page.evaluate(()=>chapter.text),'Pending second chapter. '.repeat(8).trim());
     }finally{await context.close();}
   }
   console.log('narration-progressive browser tests passed');

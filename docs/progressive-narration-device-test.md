@@ -35,8 +35,9 @@ Record on each report:
 Do each step with the setting **on**. Do steps 1, 2 and 8 with it **off** too.
 
 1. **Cold chapter.** Use a chapter of about 700 characters, and also a long chapter of 5,000 characters or more if time allows. Tap Play.
-   - *Expect:* "Preparing…", then speech starts before preparation finishes, or "Buffering" pauses that resume by themselves.
-   - Note the time to first speech, the number of buffering pauses, and whether the end of the chapter plays.
+   - *Expect:* "Preparing…", then speech starts by itself. **Do not press the button again while it reads "Cancel preparation":** a press cancels on purpose.
+   - When speech starts depends on the device. If the device prepares speech faster than it plays, speech starts before preparation finishes. If it prepares more slowly, the hint says so and speech starts near the end of preparation (a short chapter may start only when it is fully prepared). This is the adaptive policy avoiding gaps, not a failure. Long chapters gain the most.
+   - Note the time to first speech, the hint shown while waiting, the number of buffering pauses, and whether the end of the chapter plays.
 2. **Cached chapter.** Play the same unchanged chapter again.
    - *Expect:* it starts from the stored recording at once, with no buffering. This is unchanged behaviour.
 3. **Speed.** Set 1.5× or 2× before Play, and change it during playback.
@@ -58,8 +59,17 @@ Do each step with the setting **on**. Do steps 1, 2 and 8 with it **off** too.
    - *Expect:* pause and play there act as your choice. A pause from them is never undone by preparation or the handover.
 10. **Final handover and chapter end.**
     - Listen through the moment preparation completes. *Expect:* continuous speech, with no jump back or repeat.
-    - Let the chapter finish. *Expect:* "Chapter finished" once, then the next chapter starts if it has text.
+    - Use two saved chapters that both have text. Let the first finish by itself, without seeking. *Expect:* "Chapter finished" once, then the next chapter is selected, prepares if needed, and is heard playing.
+    - Repeat with the next chapter already prepared once (cached) and not prepared (cold), with the setting on and off.
     - Pause near the end, seek past the end, then press Play. *Expect:* no advance until you press Play.
+
+## Diagnostics for a failed step
+
+After a step fails, open **Listen → Playback options → Copy narration diagnostics** before you reload or close the app, then paste the text into the test report.
+
+- It lists what the player did and why: preparation start, each group's preparation time, the start decisions, buffering, the handover, chapter end and next-chapter selection, play refusals and every stop with its cause (for example `cancel-button`, `chapter-switch`, `editing`).
+- It holds event names, counts, timings and settings only. It never holds chapter text, titles, names or account data.
+- It stays in memory in that window. Nothing is uploaded, and it is cleared when the app closes.
 
 ## Known limitations of this experimental version
 

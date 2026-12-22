@@ -510,7 +510,8 @@ function endPreparation(){
   $('preparation').hidden=true;
   backgroundPreparation(false);
 }
-function stop(){
+function stop(reason='other'){
+  if(generating||url||activeProgressive)noteNarration('stop',{reason,generating,progressive:!!activeProgressive?.started});
   if(generating)endPreparation();
   stopPreview();activeRecording=null;activeSignature=null;
   checkpoint();
@@ -601,7 +602,7 @@ function show(){
 }
 async function selectBook(id,preferred){
   const token=++switching;
-  stop();
+  stop('book-switch');
   const stored=await result(db.transaction('books').objectStore('books').get(id));
   if(token!==switching)return;
   const recovery=metadataRecovery.entries.get(id);
@@ -616,7 +617,7 @@ async function selectBook(id,preferred){
 }
 async function selectChapter(id){
   const token=++switching;
-  stop();
+  stop('chapter-switch');
   const choice=book.chapters.find(c=>c.id===id);
   const text=await result(db.transaction('texts').objectStore('texts').get(id));
   if(token!==switching)return false;
@@ -788,7 +789,7 @@ function setWritingFocus(active){
 $('sr-focus-toggle').onclick=()=>setWritingFocus($('sr-focus-toggle').getAttribute('aria-pressed')!=='true');
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('sr-main').dataset.srCurrent==='write'&&$('sr-focus-toggle').getAttribute('aria-pressed')==='true'){event.preventDefault();setWritingFocus(false);}});
 $('text').addEventListener('sr-writing-restored',refreshWritingTools);
-$('text').oninput=event=>{stop();const old=chapter.text,next=$('text').value;
+$('text').oninput=event=>{stop('editing');const old=chapter.text,next=$('text').value;
   let start=0,tail=0;
   while(start<Math.min(old.length,next.length)&&old[start]===next[start])start++;
   while(tail<Math.min(old.length,next.length)-start&&old[old.length-1-tail]===next[next.length-1-tail])tail++;
@@ -925,6 +926,19 @@ async function renderSpeech(line,voice,ticket){
 // generated, prepared groups play in bounded segments through the same <audio> element. When generation
 // finishes, playback hands over to the unchanged full-chapter recording at the same chapter position.
 function progressiveEnabled(){return localRead('progressive-narration',false)===true;}
+// Local narration diagnostics for testers: event names, counts, timings and settings only.
+// Never chapter text, titles, names or account data. Kept in memory for this window, never sent anywhere.
+const narrationLog=[],narrationLogStart=performance.now();
+function noteNarration(event,data={}){
+  narrationLog.push({t:Math.round(performance.now()-narrationLogStart),event,...data});
+  if(narrationLog.length>300)narrationLog.splice(0,narrationLog.length-300);
+}
+function narrationDiagnostics(){
+  const host=window.srWindowsAuthOpen?'windows-launcher':offlineAndroid?'android':'browser';
+  return JSON.stringify({kind:'story-radio-narration-diagnostics',version:1,host,progressive:progressiveEnabled(),
+    cores:navigator.hardwareConcurrency||null,events:narrationLog},null,1);
+}
+window.srNarrationDiagnostics=narrationDiagnostics;
 let activeProgressive=null;
 function narrationTime(){return activeProgressive?.started?activeProgressive.time():null;}
 function narrationSeek(t){if(!activeProgressive?.started)return false;activeProgressive.seek(t);return true;}
@@ -974,9 +988,12 @@ function createProgressive({ticket,groups,rateInfo,attach}){
   function decision(at){
     const ready=p.layout.length,readyChars=chars.slice(0,ready).reduce((a,b)=>a+b,0);
     const {msPerChar,measured}=rateInfo();
-    return N.adaptiveDecision({complete:p.complete,bufferedSeconds:Math.max(0,p.preparedSeconds()-at),
+    const state={complete:p.complete,bufferedSeconds:Math.max(0,p.preparedSeconds()-at),
       remainingChars:totalChars-readyChars,nextGroupChars:chars[ready]||0,msPerChar,measuredThisRun:measured,
-      audioSecondsPerChar:readyChars?p.preparedSeconds()/readyChars:0,rate:Number($('speed').value)||1});
+      audioSecondsPerChar:readyChars?p.preparedSeconds()/readyChars:0,rate:Number($('speed').value)||1};
+    // slow: preparing one character takes longer than playing it at the current speed.
+    const slow=msPerChar>0&&state.audioSecondsPerChar>0&&msPerChar/1000>state.audioSecondsPerChar/state.rate;
+    return {...N.adaptiveDecision(state),state,slow};
   }
   function showState(){
     if(!p.want){
@@ -998,13 +1015,14 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     }
   }
   function setBuffering(t){
-    invalidate();detach();
+    invalidate();detach();noteNarration('buffering',{at:Math.round(t)});
     p.buffering=true;p.pending=t;p.lastTime=t;showState();
   }
   function play(token){
     audio.play().catch(e=>{
       // A superseded load, a later pause or a newer source rejects with AbortError: not a failure.
       if(!live()||token!==p.loadToken||e?.name==='AbortError')return;
+      noteNarration('play-rejected',{name:e?.name||'Error',path:'segment'});
       p.want=false;status(e?.name==='NotAllowedError'?'Tap Play to start listening.':'Playback paused.');
       $('play').textContent='Resume';announceNarration('paused',p);
     });
@@ -1041,7 +1059,7 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     else setBuffering(end);
   }
   function fallback(t){
-    invalidate();detach();
+    invalidate();detach();noteNarration('fallback',{at:Math.round(t)});
     p.failed=true;p.buffering=true;p.pending=t;p.lastTime=t;showState();
     if(p.complete)handoff(t);
   }
@@ -1049,11 +1067,11 @@ function createProgressive({ticket,groups,rateInfo,attach}){
   // and attach() applies the latest target and pause intent once the recording is ready.
   function handoff(t,natural=false){
     if(!live())return;
-    invalidate();
+    invalidate();noteNarration('handoff',{at:Math.round(t),natural,want:p.want});
     const old=p.segUrl;p.segUrl=null;p.seg=null;p.loading=false;p.buffering=false;audio.onended=null;audio.onerror=null;
     p.handedOff=true;p.target=t;p.natural=natural;p.pending=null;p.lastTime=t;p.clips=[];
     attach(p.recording,{progressive:p,natural:()=>p.natural,time:()=>p.target,autoplay:()=>p.want})
-      .catch(e=>{if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}})
+      .catch(e=>{if(ticket===sequence){noteNarration('error',{name:e?.name||'Error',during:'handover'});stop('error');status('Narration unavailable: '+e.message);}})
       .finally(()=>{if(old)URL.revokeObjectURL(old);});
   }
   p.groupReady=(i,clip)=>{
@@ -1063,8 +1081,14 @@ function createProgressive({ticket,groups,rateInfo,attach}){
     if(!p.started){
       // A voice preview keeps the existing path: the chapter waits for Play after the preview.
       if(previewWorker||previewAudio)return;
-      const at=savedSeconds(chapter.id);
-      if(decision(at).play){p.started=true;p.want=true;playingChapter=chapter.id;void playFrom(at);}
+      const at=savedSeconds(chapter.id),d=decision(at);
+      noteNarration('decision',{group:i,play:d.play,reason:d.reason,buffered:Math.round(d.state.bufferedSeconds*10)/10,
+        msPerChar:Math.round(d.state.msPerChar),measured:d.state.measuredThisRun,slow:d.slow});
+      if(d.play){p.started=true;p.want=true;playingChapter=chapter.id;noteNarration('progressive-start',{at:Math.round(at)});void playFrom(at);}
+      // Waiting is the policy, not a failure: say why, so Cancel preparation is not pressed to start.
+      else if(generating)$('hint').textContent=d.slow
+        ?'This device prepares speech slower than it plays, so listening starts near the end of preparation. It starts automatically.'
+        :'Listening starts automatically once enough is prepared to play without pauses.';
       return;
     }
     // Only playback that is still wanted resumes; an explicit pause is never undone here.
@@ -1117,7 +1141,8 @@ async function read(){
   if(!chapter?.text.trim()){status('Paste or write a chapter first.');return;}
   const key=chapter.id+'|'+$('voice').value;
   if(activeProgressive?.started&&generating){activeProgressive.toggle();return;}
-  if(generating){stop();return;}
+  // During preparation this button reads "Cancel preparation": a press cancels on purpose.
+  if(generating){noteNarration('cancel',{by:'button',progressive:!!activeProgressive});stop('cancel-button');return;}
   if(url && readyKey===key){
     if(!audio.paused){audio.pause();return;}
     try{await audio.play();}catch{status('Tap Play on the audio controls.');}return;
@@ -1135,11 +1160,18 @@ async function read(){
     ending=true;
     try{
       localWrite('time-'+playingChapter,0);playingChapter=null;cover();status('Chapter finished');
+      noteNarration('chapter-end',{advance});
       if(!advance){$('play').textContent='Play';return;}
       const next=book.chapters[book.chapters.findIndex(c=>c.id===chapter.id)+1];
-      if(next && chapterContent(await result(db.transaction('texts').objectStore('texts').get(next.id))).text.trim() && ticket===sequence){
-        if(await selectChapter(next.id))read();
-      }
+      if(!next){noteNarration('next',{result:'last-chapter'});return;}
+      // Same text selectChapter shows: writing that is still being saved counts.
+      const pending=writes.get(next.id)?.content;
+      const text=chapterContent(pending||await result(db.transaction('texts').objectStore('texts').get(next.id))).text;
+      if(ticket!==sequence){noteNarration('next',{result:'superseded'});return;}
+      if(!text.trim()){noteNarration('next',{result:'empty',pending:!!pending});return;}
+      const selected=await selectChapter(next.id);
+      noteNarration('next',{result:selected?'selected':'superseded',pending:!!pending});
+      if(selected)read();
     }finally{ending=false;}
   }
   async function attach(recording,start){
@@ -1160,11 +1192,12 @@ async function read(){
     audio.onended=()=>chapterEnded();
     // From here the recording, not the controller, reports the chapter position.
     if(handover&&activeProgressive===start.progressive)activeProgressive=null;
+    noteNarration('attach',{handover,finished,autoplay:!!start.autoplay(),duration:Math.round(audio.duration)});
     if(finished){chapterEnded(start.autoplay());return;}
     if(!start.autoplay()){status('Ready to play');$('play').textContent='Resume';announceNarration('ready',null);return;}
     if(handover)$('play').textContent='Play';
     if(previewWorker||previewAudio){status('Chapter ready. Tap Play after your preview.');return;}
-    try{await audio.play();}catch{status('Chapter ready. Tap Play.');}
+    try{await audio.play();}catch(e){noteNarration('play-rejected',{name:e?.name||'Error',path:'full'});status('Chapter ready. Tap Play.');}
   }
   try{
     const id=chapter.id,hash=await recordingHash(groups);
@@ -1179,6 +1212,8 @@ async function read(){
       }
     }catch{}
     if(ticket!==sequence)return;
+    noteNarration('read',{groups:groups.length,chars:groups.reduce((n,[line])=>n+line.length,0),cached:!!recording,
+      progressive:progressiveEnabled(),deviceVoice:groups.some(g=>g[2].startsWith('android:'))});
     if(!recording){
     backgroundPreparation(true);
     const started=performance.now(),total=groups.reduce((n,[line])=>n+line.length,0);
@@ -1195,7 +1230,7 @@ async function read(){
       $('preparation').textContent='Preparing '+chapter.title+' · '+Math.floor(100*completed/total)+'% · '+left;
     }
     status('Preparing '+chapter.title);
-    $('hint').textContent='Playback starts automatically';
+    $('hint').textContent=progressiveEnabled()?'Listening starts automatically once enough is prepared to play without pauses.':'Playback starts automatically';
     progress();preparationTimer=setInterval(progress,1000);
     // Device voices keep the full-chapter path in this experimental slice.
     const progressive=progressiveEnabled()&&groups.every(g=>!g[2].startsWith('android:'))?createProgressive({ticket,groups,attach,
@@ -1216,6 +1251,7 @@ async function read(){
       progress();
       hz=clip.hz;parts.push(clip.pcm);
       if(i+1<groups.length)parts.push(new Blob([new Int16Array(Math.round(groups[i][1]*hz))]));
+      noteNarration('group',{i,ms:Math.round(now-before),chars:line.length,cached});
       progressive?.groupReady(i,clip);
     }
     if(measuredChars>0)localWrite(rateKey,measuredMs/measuredChars);
@@ -1240,12 +1276,12 @@ async function read(){
     activeProgressive?.dispose();activeProgressive=null;
     const resumeTime=savedSeconds(chapter.id);
     await attach(recording,{time:()=>resumeTime,autoplay:()=>true});
-  }catch(e){if(ticket===sequence){stop();status('Narration unavailable: '+e.message);}}
+  }catch(e){if(ticket===sequence){noteNarration('error',{name:e?.name||'Error'});stop('error');status('Narration unavailable: '+e.message);}}
 }
 audio.onplay=()=>{if(playingChapter)rememberPlaying();$('play').textContent='Pause';
   if(activeProgressive?.started){activeProgressive.externalPlay();status('Reading while the rest of the chapter prepares. Playback may pause to buffer.');announceNarration('playing');}else status('Reading chapter');};
 audio.onpause=()=>{if(activeProgressive?.started){activeProgressive.externalPause();return;}if(url && audio.paused && !audio.ended){status('Ready to play');checkpoint();$('play').textContent='Resume';}};
-$('play').onclick=read;$('voice').onchange=()=>{if(!allowDeviceVoice($('voice').value)){$('voice').value=book.narrator||'af_heart';return;}stop();book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
+$('play').onclick=read;$('voice').onchange=()=>{if(!allowDeviceVoice($('voice').value)){$('voice').value=book.narrator||'af_heart';return;}stop('voice-change');book.narrator=$('voice').value;save();showResume();};$('random').onclick=()=>{stop();const others=Object.keys(names).filter(id=>id!==$('voice').value);$('voice').value=others[Math.floor(Math.random()*others.length)];$('voice').onchange();};
 $('speed').onchange=()=>{audio.playbackRate=Number($('speed').value);book.speed=$('speed').value;save();};
 $('back').onclick=()=>{const t=narrationTime();if(t!==null){narrationSeek(t-15);return;}if(url)audio.currentTime=Math.max(0,audio.currentTime-15);};$('next').onclick=()=>{const t=narrationTime();if(t!==null){narrationSeek(t+15);return;}if(url&&Number.isFinite(audio.duration))audio.currentTime=Math.min(audio.duration,audio.currentTime+15);};
 let playingChapter=null, lastCheckpoint=0;
@@ -1278,7 +1314,13 @@ window.addEventListener('beforeunload',event=>{if(libraryBusy()||pendingLibraryS
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
 $('bookmark').onclick=()=>{if(playingChapter){checkpoint();if(activeProgressive?.started){if(activeProgressive.want)activeProgressive.toggle();}else audio.pause();}else showResume();};
 $('sr-progressive').checked=progressiveEnabled();
-$('sr-progressive').onchange=()=>{localWrite('progressive-narration',$('sr-progressive').checked);};
+$('sr-progressive').onchange=()=>{localWrite('progressive-narration',$('sr-progressive').checked);noteNarration('setting',{progressive:$('sr-progressive').checked});};
+$('sr-narration-diagnostics').onclick=async()=>{
+  const text=narrationDiagnostics(),box=$('sr-narration-diagnostics-text');
+  box.value=text;box.hidden=false;box.select();
+  try{await navigator.clipboard.writeText(text);$('sr-narration-diagnostics-status').textContent='Copied. Paste it into your test report.';}
+  catch{$('sr-narration-diagnostics-status').textContent='Select the text below and copy it into your test report.';}
+};
 function assignVoice(start,end,name){
   stop();
   const ranges=(chapter.ranges||[]).flatMap(r=>{

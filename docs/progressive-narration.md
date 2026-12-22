@@ -57,6 +57,17 @@ earlier run, plus 2 seconds. Without any measured rate the player waits. The pol
 uninterrupted playback: when generation falls behind, the player shows "Buffering" and resumes when
 the next audio is ready.
 
+On a device that prepares speech slower than it plays (measured: 3–4× slower on a 4-vCPU test
+machine), the rest of the chapter always outlasts the prepared audio until close to the end, so
+playback starts near the end of preparation. A short chapter may start only once it is fully
+prepared. The hint then says so, and the Play button keeps reading "Cancel preparation": a press
+cancels. Long chapters still start well before the end (532 s of audio: first speech at 727 s
+instead of 1,292 s).
+
+Testers can copy a local diagnostics log (Listen → Playback options → Copy narration diagnostics).
+It holds event names, counts, timings, settings and the reason for each stop, never chapter text,
+titles, names or account data, and stays in memory in that window.
+
 The `sr-narration-state` event (`playing`, `buffering`, `paused`, `ready`, `stopped`) reports
 `chapterTime` and `preparedSeconds`. `estimatedTotalSeconds` is always `null`: the player does not
 show a duration it has not measured.
