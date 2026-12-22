@@ -6,6 +6,8 @@ const assert=require('node:assert/strict');
     // Exercise document imports, edits and storage before loading the neural model.
     await require('../tests/core-reader.cjs')(browser);
     await require('../tests/writing-recovery.cjs')(browser);
+    require('../tests/narration-progressive.test.cjs');
+    await require('../tests/narration-progressive.cjs')(browser);
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     async function expand(id){
       const group=page.locator('#'+id);
