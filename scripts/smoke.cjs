@@ -7,6 +7,7 @@ const assert=require('node:assert/strict');
     await require('../tests/core-reader.cjs')(browser);
     await require('../tests/writing-recovery.cjs')(browser);
     require('../tests/narration-progressive.test.cjs');
+    await require('../tests/narration-pool.test.cjs');
     await require('../tests/narration-progressive.cjs')(browser);
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     async function expand(id){
