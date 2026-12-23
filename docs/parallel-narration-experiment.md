@@ -1,6 +1,6 @@
 # Dual-engine narration: feasibility experiment (#26)
 
-**Status: experiment only.** Nothing here is loaded by the app. Progressive narration (#34) and its
+**Status: experiment, plus an opt-in desktop trial** (branch `claude/parallel-narration-trial`, owner approved building it). The trial is off by default. See *Desktop trial* below and `docs/parallel-narration-trial-test.md`. Progressive narration (#34) and its
 test builds at `fa452ec` are unchanged. Adoption needs lead review and an owner decision.
 
 ## What was built
@@ -149,3 +149,105 @@ The throughput behaviour is unchanged, so the long measurements above were not r
   - The Windows desktop app (WebView2) measured separately.
   - Tests for worker failure, cancel, edit, voice and chapter switches, ordering and the final handover in the app.
 - **Out of scope:** cache-policy or storage changes, new dependencies or downloads, and WebGPU. The shorter first sentence is a separate question.
+
+## Desktop trial (built; off by default)
+
+- **Setting:** Listen → Playback options → "Prepare with two voice engines" (`radio:parallel-narration`).
+  - Shown only when the build is not Android (`offlineAndroid` and `StorySpeech` absent), the page is cross-origin isolated, `hardwareConcurrency` is at least 4, and the pool is loaded.
+  - It is separate from progressive narration.
+- **When it applies:** in `read()` it is used only for chapters with more than one group whose voices are all bundled.
+- **Engines:** two `voice-worker.js` workers are created for the chapter. The second warms up only after the first is ready.
+- **Rendering:** `renderOnEngine` uses the same clip cache keys and format as `renderSpeech`.
+- **Delivery:** `StoryNarrationPool.runOrdered` delivers groups in order to the same `consume()` step as the one-engine path, which runs the progress update, the parts, the pauses and `groupReady()`.
+- **Cancellation:** `stop()` and every new generation abort the pool, which closes the engines.
+  - A group result for a stale ticket aborts the run.
+  - Both engines are closed when the chapter's run ends.
+  - The stall time limit is 5 minutes per group.
+- **Fallback:**
+  - A retired engine leaves the other to finish the chapter.
+  - If both fail, the remaining groups use the unchanged one-engine path (`renderSpeech`), and no rate is stored from that run.
+  - An error while handling a group, which is not an engine failure, is reported as before.
+- **Start policy:** the progressive start policy gets the effective rate (elapsed time per character). That rate is stored under a separate key, `…-parallel`, so a one-engine run is not seeded with the two-engine speed.
+- **Diagnostics:** `parallel`, `parallel-done` (retired, outOfOrder, maxBuffered), `engine-retired`, `parallel-fallback`, and `parallel` in the header.
+- **Tests:** `tests/narration-parallel.cjs`, run by `scripts/smoke.cjs`, with stub engines. They cover:
+  - Off by default, and not offered below 4 cores.
+  - Both engines used, groups handled in order, and the same recording bytes as one engine.
+  - Progressive start with an unchanged handover recording.
+  - Second engine failing to start, and both engines failing (fallback).
+  - Cancel closes the engines with nothing handled afterwards, and a voice change mid-chapter.
+  - Mutation checks: removing the abort in `stop()` or the fallback fails these tests.
+- **Actual playback:** `scripts/narration-benchmark.cjs --modes on,on+parallel` measures first speech through the app's `<audio>` element and records the recording's SHA-256.
+
+**Actual playback, real engines** (`docs/data/parallel-playback-2026-12-23.jsonl`). Same container, 760 characters, 4 groups, 46.1 s of audio, progressive narration on, 2 interleaved rounds:
+
+| | One engine | Two engines |
+|---|---|---|
+| First speech, through `<audio>` `playing` (s) | 127.4 / 121.9 | **75.7 / 77.8** |
+| Preparation finished (s) | 146.2 / 137.2 | 75.6 / 77.8 |
+| Underruns | 0 / 0 | 0 / 0 |
+| Peak browser RSS (MiB) | 1,587 / 1,680 | 2,199 / 2,199 |
+| Recording SHA-256 | `ea5d03d9…0970` | `ea5d03d9…0970` (identical) |
+
+With two engines this short chapter finished preparing before the policy started early playback, so first speech came at the end of preparation. That was still about 40% sooner than one engine's progressive start.
+
+### Trial fixes after lead review of `f9cc414`
+
+1. **Engine lifecycle.**
+   - Each engine is registered as soon as it is created, and every exit closes it.
+   - If the second engine cannot be created, the chapter runs on the first. If neither can, it uses the standard path.
+   - The second engine warms only after the first has finished warming, even when that failed, and never after a cancel.
+   - A failed or timed-out engine is retired and closed immediately, and the event is logged with `reason: start|error|timeout`.
+   - The signal is checked again after each engine response, before anything is written to the cache.
+   - The time limit per group is a variable (`parallelGroupTimeoutMs`), so the tests use 150 ms.
+2. **Clip cache.**
+   - Identical lines already rendering on the other engine are awaited, not rendered twice.
+   - `cacheSpeech` now subtracts the cost of an entry it replaces before evicting, and never evicts from an empty map. That is a bookkeeping fix: the cache's limit, keys and behaviour for the one-engine path are unchanged.
+   - Cache errors never stop narration.
+3. **Eligibility.** Offered only in the Windows app (`srWindowsAuthOpen`), or in a browser positively identified as desktop:
+   - `userAgentData.mobile === false` and a non-Android platform,
+   - or, without `userAgentData`, a Windows, Mac, X11 or ChromeOS user agent that is not mobile and not an iPad with touch.
+
+   Unknown and mobile platforms stay on one engine. The setting label now reads "may prepare faster but uses more memory".
+   - `voice-worker.js?pair` caps each engine at 2 threads, so two engines never exceed 4 threads, even where one engine would use 4.
+   - No two-engine rate is stored after an engine was retired or the run fell back.
+
+New tests:
+- Second engine cannot be created, neither can be created, and first engine fails to warm up.
+- Cancel while warming, followed by a working next run.
+- A stalled engine times out and is retired while the chapter continues.
+- A worker error after partial delivery, then fallback, with an equivalent recording.
+- Repeated identical paragraphs over 3 runs: the line renders once, and the cache byte count matches its entries.
+- A mixed cached chapter.
+- Exclusion of the Android browser, iPad, an unknown platform and the Android app bridge, and a desktop Firefox user agent being offered.
+- Every lifecycle test checks that no engine is left open.
+
+Six of these fail on `f9cc414`.
+
+
+**Targeted playback check of the fixes** (`docs/data/parallel-playback-fixes-2026-12-23.jsonl`, one run each, real engines, same container):
+
+| Mode | First speech | Preparation finished | Underruns | Peak RSS | Recording |
+|---|---|---|---|---|---|
+| Two engines, progressive on | **65.5 s** | 68.7 s | 0 | 2,067 MiB | `ea5d03d9…0970` (identical) |
+| Two engines, progressive off | 57.7 s | 57.7 s | 0 | 2,207 MiB | `ea5d03d9…0970` (identical) |
+
+In this run progressive playback did start before preparation finished: early segments played and the full recording was attached afterwards. In the earlier two runs it did not, and the speed-up shown there was faster preparation only. Run times vary between runs of the same container, so these are examples, not guarantees.
+
+### Pre-adoption findings from lead review of `a56d803`
+
+The approved supervised-trial build stays pinned at `a56d803`, with artifacts 17639205933 and 17638051039. These fixes come after it.
+
+1. **Shared-clip wait.**
+   - A render waiting on a clip being prepared by the other engine now races that wait against its own abort.
+   - The abort listener is registered before the wait. The signal is checked after every await and before any cache write or return.
+   - Retirement is driven by the scheduler's own time-out through the render's signal (`reason: 'timeout'`), so an engine is retired and closed even when its promise ignores the abort. Each engine is retired once.
+   - `retired` also takes the scheduler's `stats.retired`, so a degraded run never stores a two-engine rate.
+2. **Platform check.** `userAgentData` counts only when `mobile` is false and the platform is explicitly Windows, macOS, Linux or Chrome OS. macOS with touch (iPad desktop mode) is excluded. An empty or unknown platform stays on one engine.
+3. **Windows verifier flake.** Not reproduced. The same check passes locally, and the rerun passed. If it happens again, the next step is to report stage, status and narration diagnostics timings in the verifier's error, with no manuscript text.
+
+New tests:
+- Shared-clip stall that ignores close: two `timeout` retirements, both engines closed, fallback with an identical recording, and no rate stored.
+- Cancel during a shared wait: everything closes, and nothing more is rendered or handled.
+- `userAgentData` with an empty platform, an unknown platform, and macOS with touch: not offered. Windows: offered.
+
+The shared-clip test fails on `a56d803`, which recorded no retirement at all. So do the platform tests.

@@ -1,5 +1,5 @@
-// Experimental, not loaded by the app: ordered speech rendering across several engines.
-// Used only by scripts/parallel-narration-benchmark.cjs to measure a dual-engine design (#26).
+// Experimental: ordered speech rendering across several engines (#26). Used by the off-by-default
+// two-engine preparation option (player.js) and by scripts/parallel-narration-benchmark.cjs.
 //
 // Groups are dispatched in chapter order and results are delivered strictly in order, so the
 // caller sees the same contiguous sequence as with one engine. Work ahead of the next group to

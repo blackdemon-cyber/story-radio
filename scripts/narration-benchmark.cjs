@@ -4,6 +4,7 @@
 //
 //   python scripts/serve_smoke.py &   # after scripts/prepare.py has downloaded the voice model
 //   node scripts/narration-benchmark.cjs --chapter short --repeat 2 --modes off,on --out narration-benchmark.jsonl
+//   node scripts/narration-benchmark.cjs --chapter short --repeat 2 --modes on,on+parallel --out parallel-playback.jsonl
 //
 // Measured per run: time to first speech, total generation time, underruns (count and stalled seconds
 // while playback wanted to continue), peak browser RSS (ps, all Chromium processes), peak segment size.
@@ -41,9 +42,11 @@ function rssKb(){
 
 async function run(browser,mode,index){
   const context=await browser.newContext();
-  await context.addInitScript(on=>{
-    try{localStorage.setItem('radio:writing-tutorial-v1','seen');if(on)localStorage.setItem('radio:progressive-narration','true');}catch{}
-  },mode==='on');
+  // Modes: off, on (progressive narration), and either with "+parallel" (two-engine preparation).
+  await context.addInitScript(([on,parallel])=>{
+    try{localStorage.setItem('radio:writing-tutorial-v1','seen');if(on)localStorage.setItem('radio:progressive-narration','true');
+      if(parallel)localStorage.setItem('radio:parallel-narration','true');}catch{}
+  },[mode.startsWith('on'),mode.includes('+parallel')]);
   const page=await context.newPage();
   page.on('pageerror',e=>console.error('pageerror',e.message));
   await page.goto('http://127.0.0.1:8000');
@@ -65,8 +68,12 @@ async function run(browser,mode,index){
   // The first "playing" event can follow the attach by a moment; wait briefly so it is recorded.
   await page.waitForFunction(()=>__bench.firstSpeech!==null,null,{timeout:10000,polling:50}).catch(()=>{});
   clearInterval(sampler);peak=Math.max(peak,rssKb());
-  const r=await page.evaluate(()=>{
+  const r=await page.evaluate(async()=>{
     const b=__bench,end=performance.now()-b.t0;
+    // Two-engine preparation does not call renderSpeech: take group times from the narration diagnostics.
+    if(!b.groups.length)b.groups=JSON.parse(srNarrationDiagnostics()).events.filter(e=>e.event==='group').map(e=>e.t+narrationLogStart-b.t0);
+    const bytes=await (await fetch(url)).arrayBuffer();
+    const recordingSha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
     // Stalls: time spent in "buffering" (playback wanted but no prepared audio) before the handover.
     let stalls=0,stalled=0,since=null;
     for(const [t,s] of b.states){
@@ -76,7 +83,7 @@ async function run(browser,mode,index){
     if(since!==null)stalled+=end-since;
     return {groups:b.groups.length,firstSpeechMs:b.firstSpeech===null?null:Math.round(b.firstSpeech),
       generationMs:Math.round(b.groups.at(-1)),attachedMs:Math.round(end),underruns:stalls,stalledSeconds:+(stalled/1000).toFixed(1),
-      audioSeconds:+audio.duration.toFixed(1),peakSegmentMiB:+((b.peakSegment||0)/1048576).toFixed(2),states:b.states.map(([t,s])=>[Math.round(t),s])};
+      recordingSha256,audioSeconds:+audio.duration.toFixed(1),peakSegmentMiB:+((b.peakSegment||0)/1048576).toFixed(2),states:b.states.map(([t,s])=>[Math.round(t),s])};
   });
   const result={chapter,mode,run:index+1,chars:TEXT.length,...r,peakBrowserRssMiB:Math.round(peak/1024),
     cpus:require('node:os').cpus().length,date:new Date().toISOString()};

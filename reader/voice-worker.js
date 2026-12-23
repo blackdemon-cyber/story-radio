@@ -7,9 +7,11 @@ modelEnvironment.allowRemoteModels=false;
 modelEnvironment.useBrowserCache=false;
 modelEnvironment.localModelPath=root;
 // Leave processing capacity for the reader and other applications.
+const options=new URL(import.meta.url).searchParams;
 const parallel=self.crossOriginIsolated && navigator.hardwareConcurrency>=4 &&
-  (navigator.deviceMemory||4)>=4 && !new URL(import.meta.url).searchParams.has('single');
-modelEnvironment.backends.onnx.wasm.numThreads=parallel?(navigator.hardwareConcurrency>=8 && navigator.deviceMemory>=8?4:2):1;
+  (navigator.deviceMemory||4)>=4 && !options.has('single');
+// "pair": one of two engines preparing a chapter together (experimental); capped at 2 threads each.
+modelEnvironment.backends.onnx.wasm.numThreads=parallel?(navigator.hardwareConcurrency>=8 && navigator.deviceMemory>=8 && !options.has('pair')?4:2):1;
 let model;
 self.onmessage=async ({data})=>{
   try {
