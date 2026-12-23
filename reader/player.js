@@ -889,7 +889,10 @@ let recentSpeechBytes=0;
 function cacheSpeech(key,clip){
   const limit=6*1024*1024,cost=clip.pcm.size+key.length*2+128;
   if(cost>limit)return;
-  while(recentSpeechBytes+cost>limit || recentSpeech.size>=128){
+  // Replacing an entry releases its cost first.
+  const old=recentSpeech.get(key);
+  if(old){recentSpeechBytes-=old.cost;recentSpeech.delete(key);}
+  while(recentSpeech.size&&(recentSpeechBytes+cost>limit || recentSpeech.size>=128)){
     const oldest=recentSpeech.keys().next().value;
     recentSpeechBytes-=recentSpeech.get(oldest).cost;recentSpeech.delete(oldest);
   }
@@ -926,16 +929,28 @@ async function renderSpeech(line,voice,ticket){
 // Experimental two-engine preparation: desktop only, off by default (Listen → Playback options).
 // Groups render on two bundled voice engines and StoryNarrationPool delivers them in chapter order,
 // so the pauses, the clip cache keys and the final recording are the same as with one engine.
-// No free-memory guess: the option is offered on desktop builds with 4 or more cores; the second
-// engine starts only after the first is ready, and any engine failure continues on one engine.
+// Eligibility is not a free-memory measurement: the option is offered only on the Windows app or a
+// positively identified desktop browser with 4 or more cores. Unknown and mobile platforms stay on one engine.
+function desktopBrowser(){
+  const data=navigator.userAgentData;
+  if(data&&typeof data.mobile==='boolean')return !data.mobile&&!/android|ios/i.test(data.platform||'');
+  const ua=navigator.userAgent||'';
+  if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua))return false;
+  if(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)return false; // iPadOS reports a desktop Mac
+  return /Windows NT|Macintosh|X11|CrOS/.test(ua);
+}
 function parallelOffered(){
-  return !offlineAndroid&&!window.StorySpeech&&self.crossOriginIsolated===true&&(navigator.hardwareConcurrency||0)>=4&&!!window.StoryNarrationPool;
+  if(offlineAndroid||window.StorySpeech||!window.StoryNarrationPool)return false;
+  if(self.crossOriginIsolated!==true||(navigator.hardwareConcurrency||0)<4)return false;
+  return !!window.srWindowsAuthOpen||desktopBrowser();
 }
 function parallelEnabled(){return parallelOffered()&&localRead('parallel-narration',false)===true;}
 let parallelRun=null; // AbortController of the current two-engine preparation
-// One bundled voice worker with a request/response interface. Tests replace this function.
+let parallelGroupTimeoutMs=300000; // a group taking longer retires its engine (tests shorten it)
+// One bundled voice worker with a request/response interface. "?pair" caps it at 2 threads, so two
+// engines never use more threads than one engine would on a large machine. Tests replace this function.
 function createParallelEngine(){
-  const w=new Worker('voice-worker.js',{type:'module'});let pending=null;
+  const w=new Worker('voice-worker.js?pair',{type:'module'});let pending=null;
   const e={closed:false,
     call(message){return new Promise((ok,no)=>{
       if(e.closed)return no(Error('Voice engine stopped'));
@@ -948,18 +963,35 @@ function createParallelEngine(){
   };
   return e;
 }
-// Same cache and clip format as renderSpeech. An aborted signal (cancel, time-out, failed run) closes the engine.
-async function renderOnEngine({engine,ready},line,voice,signal){
+// Same cache keys and clip format as renderSpeech. An aborted signal (cancel, time-out, failed run)
+// closes the engine. A line already rendering on the other engine is awaited, not rendered twice.
+async function renderOnEngine({engine,ready},line,voice,signal,inflight){
   const key=JSON.stringify([voice,line]);
   if(recentSpeech.has(key)){const clip=recentSpeech.get(key);recentSpeech.delete(key);recentSpeech.set(key,clip);return {clip,cached:true};}
   if(signal.aborted)throw Error('Cancelled');
-  signal.addEventListener('abort',()=>engine.close(),{once:true});
-  await ready;
-  if(signal.aborted)throw Error('Cancelled');
-  const data=await engine.call({voice:effectiveVoice(voice),text:line,compact:true});
-  const clip=data.pcm?{hz:data.hz,pcm:new Blob([data.pcm])}:makeSpeechClip(data);
-  cacheSpeech(key,clip);
-  return {clip,cached:false};
+  const pending=inflight.get(key);
+  if(pending){
+    try{return {clip:await pending,cached:true};}catch{/* render it here instead */}
+    if(signal.aborted)throw Error('Cancelled');
+  }
+  const stopEngine=()=>engine.close();
+  signal.addEventListener('abort',stopEngine,{once:true});
+  const work=(async()=>{
+    await ready;
+    if(signal.aborted)throw Error('Cancelled');
+    const data=await engine.call({voice:effectiveVoice(voice),text:line,compact:true});
+    if(signal.aborted)throw Error('Cancelled'); // no cache write for a cancelled run
+    return data.pcm?{hz:data.hz,pcm:new Blob([data.pcm])}:makeSpeechClip(data);
+  })();
+  inflight.set(key,work);
+  try{
+    const clip=await work;
+    try{cacheSpeech(key,clip);}catch{/* the optional clip cache never stops narration */}
+    return {clip,cached:false};
+  }finally{
+    if(inflight.get(key)===work)inflight.delete(key);
+    signal.removeEventListener('abort',stopEngine);
+  }
 }
 // Experimental progressive narration, off by default (Listen → Playback options). While a chapter is
 // generated, prepared groups play in bounded segments through the same <audio> element. When generation
@@ -1294,21 +1326,39 @@ async function read(){
       noteNarration('group',{i,ms:Math.round(ms),chars:line.length,cached});
       progressive?.groupReady(i,clip);
     }
-    let from=0,fellBack=false;
+    let from=0,fellBack=false,retired=0;
     if(parallel){
       const control=new AbortController();parallelRun=control;
-      const voice0=effectiveVoice(groups[0][2]),a=createParallelEngine(),b=createParallelEngine();
-      const first=a.call({voice:voice0,warm:true});
-      const engines=[{engine:a,ready:first},{engine:b,ready:first.then(()=>b.call({voice:voice0,warm:true}))}];
-      for(const e of engines)e.ready.catch(()=>{});
-      noteNarration('parallel',{engines:engines.length});
-      const startedAt=new Map();let consumeError=null;
+      const voice0=effectiveVoice(groups[0][2]),created=[],engines=[],inflight=new Map(),startedAt=new Map();
+      let consumeError=null;
+      const notice=text=>{if(generating&&ticket===sequence)$('hint').textContent=text;};
       try{
-        const run=await StoryNarrationPool.runOrdered({count:groups.length,engines,signal:control.signal,timeoutMs:300000,
+        // Each engine is registered as soon as it exists, so every exit below closes it.
+        for(let k=0;k<2;k++){
+          try{created.push(createParallelEngine());}
+          catch(error){retired++;noteNarration('engine-retired',{engine:k,group:null,reason:'start',name:error?.name||'Error'});}
+        }
+        if(!created.length)throw Error('No voice engine could start');
+        // The second engine warms only once the first has finished warming (or failed), never after a cancel.
+        let previous=Promise.resolve();
+        for(const engine of created){
+          const ready=previous.then(()=>{if(control.signal.aborted)throw Error('Cancelled');return engine.call({voice:voice0,warm:true});});
+          ready.catch(()=>{});previous=ready.catch(()=>{});
+          engines.push({engine,ready});
+        }
+        if(created.length<2)notice('Continuing with one voice engine.');
+        noteNarration('parallel',{engines:engines.length});
+        const run=await StoryNarrationPool.runOrdered({count:groups.length,engines,signal:control.signal,timeoutMs:parallelGroupTimeoutMs,
           render:(e,i,signal)=>{
             startedAt.set(i,performance.now());
-            return renderOnEngine(e,groups[i][0],groups[i][2],signal).catch(error=>{
-              if(!signal.aborted&&ticket===sequence)noteNarration('engine-retired',{engine:engines.indexOf(e),group:i,name:error?.name||'Error'});
+            return renderOnEngine(e,groups[i][0],groups[i][2],signal,inflight).catch(error=>{
+              const reason=signal.aborted?signal.reason:'error';
+              // A failed or timed-out engine is retired and closed now, not at the end of the chapter.
+              if(reason!=='cancelled'&&reason!=='failed'&&!control.signal.aborted&&ticket===sequence){
+                e.engine.close();retired++;
+                noteNarration('engine-retired',{engine:engines.indexOf(e),group:i,reason:reason==='timeout'?'timeout':'error',name:error?.name||'Error'});
+                notice('Continuing with one voice engine.');
+              }
               throw error;
             });
           },
@@ -1317,14 +1367,15 @@ async function read(){
             try{consume(i,r.clip,r.cached,performance.now()-startedAt.get(i));}catch(error){consumeError=error;throw error;}
             from=i+1;
           }});
-        noteNarration('parallel-done',{cancelled:run.cancelled,retired:run.stats.retired,outOfOrder:run.stats.outOfOrder,maxBuffered:run.stats.maxBuffered});
+        noteNarration('parallel-done',{cancelled:run.cancelled,retired,outOfOrder:run.stats.outOfOrder,maxBuffered:run.stats.maxBuffered});
       }catch(error){
         // An error while handling a prepared group is not an engine failure: report it as before.
         if(consumeError)throw consumeError;
-        // Both engines failed: the remaining groups use the single-engine path below.
-        if(ticket===sequence){fellBack=true;noteNarration('parallel-fallback',{from,name:error?.name||'Error'});}
+        // No engine left: the remaining groups use the standard single-engine path below.
+        if(ticket===sequence){fellBack=true;noteNarration('parallel-fallback',{from,name:error?.name||'Error'});notice('Continuing with the standard voice engine.');}
       }finally{
-        a.close();b.close();if(parallelRun===control)parallelRun=null;
+        for(const engine of created)engine.close();
+        if(parallelRun===control)parallelRun=null;
       }
       if(ticket!==sequence)return;
     }
@@ -1335,7 +1386,8 @@ async function read(){
       if(ticket!==sequence)return;
       consume(i,clip,cached,performance.now()-before);
     }
-    if(measuredChars>0&&!fellBack)localWrite(rateKey,measuredMs/measuredChars);
+    // A run that lost an engine or fell back does not represent the two-engine rate.
+    if(measuredChars>0&&!fellBack&&!retired)localWrite(rateKey,measuredMs/measuredChars);
     recording=wave(parts,hz);
     worker?.terminate();worker=null;
     parts.length=0;

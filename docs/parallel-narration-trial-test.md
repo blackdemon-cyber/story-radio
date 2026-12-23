@@ -1,12 +1,13 @@
 # Two-engine preparation: desktop trial checklist
 
-**Experimental, off by default, desktop only.** The trial prepares a chapter with two voice engines instead of one. In the 4-core test container this was about 2× faster, with byte-identical audio, using about 0.5 GB more memory. Your laptop may differ. That difference is what this checklist is for.
+**Experimental, off by default, desktop only.** The trial prepares a chapter with two voice engines instead of one. It *may* prepare faster, and it uses more memory. In one 4-core test container, preparation was about 40–50% shorter, with byte-identical audio, using about 0.5 GB more memory. This is not a promise for every computer, and finding out how your laptop behaves is what this checklist is for. Use fictional text.
 
 ## Where it is
 
 **Listen → Playback options → "Prepare with two voice engines".**
 
-- The option is shown only on the desktop app or a desktop browser with 4 or more processor cores. It is never shown in the Android app.
+- The option is shown only in the Windows desktop app, or a browser positively identified as a desktop browser, with 4 or more processor cores. It is never shown in the Android app, in mobile browsers (including iPad), or on an unidentified platform.
+- Eligibility is not a free-memory check. Watch memory yourself (step 2).
 - It is separate from "Start listening while the chapter prepares". You can test each one on its own or both together.
 - A change applies from the next chapter you prepare.
 
@@ -14,7 +15,8 @@
 
 - Your chapters, voices, pauses, saved recordings and their storage.
 - The recording is byte-identical to the one-engine recording.
-- If an engine fails to start, crashes or stalls, the chapter continues on the other engine. If both fail, the chapter continues on the normal one-engine path.
+- If an engine cannot start, crashes or stalls, it is stopped at once and the chapter continues on the other engine. The hint says "Continuing with one voice engine."
+- If both fail, the chapter continues on the normal one-engine path, and the hint says "Continuing with the standard voice engine."
 - Device voices (Android system voices) always use one engine.
 
 ## Checklist

@@ -190,3 +190,45 @@ The throughput behaviour is unchanged, so the long measurements above were not r
 
 With two engines this short chapter finished preparing before the policy started early playback, so first speech came at the end of preparation. That was still about 40% sooner than one engine's progressive start.
 
+### Trial fixes after lead review of `f9cc414`
+
+1. **Engine lifecycle.**
+   - Each engine is registered as soon as it is created, and every exit closes it.
+   - If the second engine cannot be created, the chapter runs on the first. If neither can, it uses the standard path.
+   - The second engine warms only after the first has finished warming, even when that failed, and never after a cancel.
+   - A failed or timed-out engine is retired and closed immediately, and the event is logged with `reason: start|error|timeout`.
+   - The signal is checked again after each engine response, before anything is written to the cache.
+   - The time limit per group is a variable (`parallelGroupTimeoutMs`), so the tests use 150 ms.
+2. **Clip cache.**
+   - Identical lines already rendering on the other engine are awaited, not rendered twice.
+   - `cacheSpeech` now subtracts the cost of an entry it replaces before evicting, and never evicts from an empty map. That is a bookkeeping fix: the cache's limit, keys and behaviour for the one-engine path are unchanged.
+   - Cache errors never stop narration.
+3. **Eligibility.** Offered only in the Windows app (`srWindowsAuthOpen`), or in a browser positively identified as desktop:
+   - `userAgentData.mobile === false` and a non-Android platform,
+   - or, without `userAgentData`, a Windows, Mac, X11 or ChromeOS user agent that is not mobile and not an iPad with touch.
+
+   Unknown and mobile platforms stay on one engine. The setting label now reads "may prepare faster but uses more memory".
+   - `voice-worker.js?pair` caps each engine at 2 threads, so two engines never exceed 4 threads, even where one engine would use 4.
+   - No two-engine rate is stored after an engine was retired or the run fell back.
+
+New tests:
+- Second engine cannot be created, neither can be created, and first engine fails to warm up.
+- Cancel while warming, followed by a working next run.
+- A stalled engine times out and is retired while the chapter continues.
+- A worker error after partial delivery, then fallback, with an equivalent recording.
+- Repeated identical paragraphs over 3 runs: the line renders once, and the cache byte count matches its entries.
+- A mixed cached chapter.
+- Exclusion of the Android browser, iPad, an unknown platform and the Android app bridge, and a desktop Firefox user agent being offered.
+- Every lifecycle test checks that no engine is left open.
+
+Six of these fail on `f9cc414`.
+
+
+**Targeted playback check of the fixes** (`docs/data/parallel-playback-fixes-2026-12-23.jsonl`, one run each, real engines, same container):
+
+| Mode | First speech | Preparation finished | Underruns | Peak RSS | Recording |
+|---|---|---|---|---|---|
+| Two engines, progressive on | **65.5 s** | 68.7 s | 0 | 2,067 MiB | `ea5d03d9…0970` (identical) |
+| Two engines, progressive off | 57.7 s | 57.7 s | 0 | 2,207 MiB | `ea5d03d9…0970` (identical) |
+
+In this run progressive playback did start before preparation finished: early segments played and the full recording was attached afterwards. In the earlier two runs it did not, and the speed-up shown there was faster preparation only. Run times vary between runs of the same container, so these are examples, not guarantees.
