@@ -518,6 +518,7 @@ function stop(reason='other'){
   if(activeProgressive){activeProgressive.dispose();activeProgressive=null;announceNarration('stopped',null);}
   playingChapter=null;
   sequence++;probe++;generating=false;$('hint').textContent='';cancelMetadataWait();
+  parallelRun?.abort();parallelRun=null;
   if(worker){worker.terminate();worker=null;}
   audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();
   if(url) URL.revokeObjectURL(url);url=null;readyKey='';status('Ready to listen');$('play').textContent='Read aloud';
@@ -922,6 +923,44 @@ async function renderSpeech(line,voice,ticket){
   if(key)cacheSpeech(key,clip);
   return clip;
 }
+// Experimental two-engine preparation: desktop only, off by default (Listen → Playback options).
+// Groups render on two bundled voice engines and StoryNarrationPool delivers them in chapter order,
+// so the pauses, the clip cache keys and the final recording are the same as with one engine.
+// No free-memory guess: the option is offered on desktop builds with 4 or more cores; the second
+// engine starts only after the first is ready, and any engine failure continues on one engine.
+function parallelOffered(){
+  return !offlineAndroid&&!window.StorySpeech&&self.crossOriginIsolated===true&&(navigator.hardwareConcurrency||0)>=4&&!!window.StoryNarrationPool;
+}
+function parallelEnabled(){return parallelOffered()&&localRead('parallel-narration',false)===true;}
+let parallelRun=null; // AbortController of the current two-engine preparation
+// One bundled voice worker with a request/response interface. Tests replace this function.
+function createParallelEngine(){
+  const w=new Worker('voice-worker.js',{type:'module'});let pending=null;
+  const e={closed:false,
+    call(message){return new Promise((ok,no)=>{
+      if(e.closed)return no(Error('Voice engine stopped'));
+      pending={ok,no};
+      w.onmessage=ev=>{const p=pending;pending=null;if(!p)return;ev.data.error?p.no(Error(ev.data.error)):p.ok(ev.data);};
+      w.onerror=ev=>{const p=pending;pending=null;e.close();p?.no(Error(ev.message||'Voice engine failed'));};
+      w.postMessage(message);
+    });},
+    close(){if(e.closed)return;e.closed=true;w.terminate();const p=pending;pending=null;p?.no(Error('Voice engine stopped'));}
+  };
+  return e;
+}
+// Same cache and clip format as renderSpeech. An aborted signal (cancel, time-out, failed run) closes the engine.
+async function renderOnEngine({engine,ready},line,voice,signal){
+  const key=JSON.stringify([voice,line]);
+  if(recentSpeech.has(key)){const clip=recentSpeech.get(key);recentSpeech.delete(key);recentSpeech.set(key,clip);return {clip,cached:true};}
+  if(signal.aborted)throw Error('Cancelled');
+  signal.addEventListener('abort',()=>engine.close(),{once:true});
+  await ready;
+  if(signal.aborted)throw Error('Cancelled');
+  const data=await engine.call({voice:effectiveVoice(voice),text:line,compact:true});
+  const clip=data.pcm?{hz:data.hz,pcm:new Blob([data.pcm])}:makeSpeechClip(data);
+  cacheSpeech(key,clip);
+  return {clip,cached:false};
+}
 // Experimental progressive narration, off by default (Listen → Playback options). While a chapter is
 // generated, prepared groups play in bounded segments through the same <audio> element. When generation
 // finishes, playback hands over to the unchanged full-chapter recording at the same chapter position.
@@ -935,7 +974,7 @@ function noteNarration(event,data={}){
 }
 function narrationDiagnostics(){
   const host=window.srWindowsAuthOpen?'windows-launcher':offlineAndroid?'android':'browser';
-  return JSON.stringify({kind:'story-radio-narration-diagnostics',version:1,host,progressive:progressiveEnabled(),
+  return JSON.stringify({kind:'story-radio-narration-diagnostics',version:1,host,progressive:progressiveEnabled(),parallel:parallelEnabled(),
     cores:navigator.hardwareConcurrency||null,events:narrationLog},null,1);
 }
 window.srNarrationDiagnostics=narrationDiagnostics;
@@ -1148,6 +1187,7 @@ async function read(){
     try{await audio.play();}catch{status('Tap Play on the audio controls.');}return;
   }
   ++probe;const ticket=++sequence, groups=spokenGroups(), parts=[];cancelMetadataWait();
+  parallelRun?.abort();parallelRun=null;
   if(!groups.length){status('Add a spoken line to this chapter.');return;}
   generating=true;$('play').textContent='Cancel preparation';
   // Attach the full-chapter recording. Used by both paths. For a progressive handover the controller keeps
@@ -1219,7 +1259,9 @@ async function read(){
     const started=performance.now(),total=groups.reduce((n,[line])=>n+line.length,0);
     // Seed the first estimate from a previous run with the same narrator.
     // Never learn inference speed from a cached clip or a voice preview.
-    const rateKey='preparation-ms-per-character-'+groups[0][2];
+    // Two engines only for bundled voices and chapters with more than one group.
+    const parallel=parallelEnabled()&&groups.length>1&&groups.every(g=>!effectiveVoice(g[2]).startsWith(prefix));
+    const rateKey='preparation-ms-per-character-'+groups[0][2]+(parallel?'-parallel':'');
     const prior=Number(localRead(rateKey,0));
     let completed=0,estimateAt=prior>0?started+prior*total:0,hz=0;
     let measuredChars=0,measuredMs=0;
@@ -1236,25 +1278,64 @@ async function read(){
     const progressive=progressiveEnabled()&&groups.every(g=>!g[2].startsWith('android:'))?createProgressive({ticket,groups,attach,
       rateInfo:()=>measuredChars>0?{msPerChar:measuredMs/measuredChars,measured:true}:{msPerChar:prior,measured:false}}):null;
     activeProgressive=progressive;
-    for(let i=0;i<groups.length;i++){
-
-      const [line,,voice]=groups[i],cached=recentSpeech.has(JSON.stringify([voice,line]));
-      const before=performance.now();
-      const clip=await renderSpeech(line,voice,ticket);
-      if(ticket!==sequence)return;
-      completed+=groups[i][0].length;
+    // Handles each prepared group, in chapter order, for both paths.
+    function consume(i,clip,cached,ms){
+      const [line,,voice]=groups[i];
+      completed+=line.length;
       const now=performance.now();
       if(!cached && voice===groups[0][2] && !previewAudio && !previewWorker){
-        measuredChars+=line.length;measuredMs+=now-before;
+        // Two engines overlap: their effective rate is elapsed time per character delivered.
+        measuredChars+=line.length;measuredMs=parallel?now-started:measuredMs+ms;
       }
       estimateAt=now+(now-started)*(total-completed)/completed;
       progress();
       hz=clip.hz;parts.push(clip.pcm);
       if(i+1<groups.length)parts.push(new Blob([new Int16Array(Math.round(groups[i][1]*hz))]));
-      noteNarration('group',{i,ms:Math.round(now-before),chars:line.length,cached});
+      noteNarration('group',{i,ms:Math.round(ms),chars:line.length,cached});
       progressive?.groupReady(i,clip);
     }
-    if(measuredChars>0)localWrite(rateKey,measuredMs/measuredChars);
+    let from=0,fellBack=false;
+    if(parallel){
+      const control=new AbortController();parallelRun=control;
+      const voice0=effectiveVoice(groups[0][2]),a=createParallelEngine(),b=createParallelEngine();
+      const first=a.call({voice:voice0,warm:true});
+      const engines=[{engine:a,ready:first},{engine:b,ready:first.then(()=>b.call({voice:voice0,warm:true}))}];
+      for(const e of engines)e.ready.catch(()=>{});
+      noteNarration('parallel',{engines:engines.length});
+      const startedAt=new Map();let consumeError=null;
+      try{
+        const run=await StoryNarrationPool.runOrdered({count:groups.length,engines,signal:control.signal,timeoutMs:300000,
+          render:(e,i,signal)=>{
+            startedAt.set(i,performance.now());
+            return renderOnEngine(e,groups[i][0],groups[i][2],signal).catch(error=>{
+              if(!signal.aborted&&ticket===sequence)noteNarration('engine-retired',{engine:engines.indexOf(e),group:i,name:error?.name||'Error'});
+              throw error;
+            });
+          },
+          onResult:(i,r)=>{
+            if(ticket!==sequence){control.abort();return;}
+            try{consume(i,r.clip,r.cached,performance.now()-startedAt.get(i));}catch(error){consumeError=error;throw error;}
+            from=i+1;
+          }});
+        noteNarration('parallel-done',{cancelled:run.cancelled,retired:run.stats.retired,outOfOrder:run.stats.outOfOrder,maxBuffered:run.stats.maxBuffered});
+      }catch(error){
+        // An error while handling a prepared group is not an engine failure: report it as before.
+        if(consumeError)throw consumeError;
+        // Both engines failed: the remaining groups use the single-engine path below.
+        if(ticket===sequence){fellBack=true;noteNarration('parallel-fallback',{from,name:error?.name||'Error'});}
+      }finally{
+        a.close();b.close();if(parallelRun===control)parallelRun=null;
+      }
+      if(ticket!==sequence)return;
+    }
+    for(let i=from;i<groups.length;i++){
+      const [line,,voice]=groups[i],cached=recentSpeech.has(JSON.stringify([voice,line]));
+      const before=performance.now();
+      const clip=await renderSpeech(line,voice,ticket);
+      if(ticket!==sequence)return;
+      consume(i,clip,cached,performance.now()-before);
+    }
+    if(measuredChars>0&&!fellBack)localWrite(rateKey,measuredMs/measuredChars);
     recording=wave(parts,hz);
     worker?.terminate();worker=null;
     parts.length=0;
@@ -1315,6 +1396,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint(
 $('bookmark').onclick=()=>{if(playingChapter){checkpoint();if(activeProgressive?.started){if(activeProgressive.want)activeProgressive.toggle();}else audio.pause();}else showResume();};
 $('sr-progressive').checked=progressiveEnabled();
 $('sr-progressive').onchange=()=>{localWrite('progressive-narration',$('sr-progressive').checked);noteNarration('setting',{progressive:$('sr-progressive').checked});};
+$('sr-parallel-row').hidden=!parallelOffered();
+$('sr-parallel').checked=parallelEnabled();
+$('sr-parallel').onchange=()=>{localWrite('parallel-narration',$('sr-parallel').checked);noteNarration('setting',{parallel:$('sr-parallel').checked});};
 $('sr-narration-diagnostics').onclick=async()=>{
   const text=narrationDiagnostics(),box=$('sr-narration-diagnostics-text');
   box.value=text;box.hidden=false;box.select();

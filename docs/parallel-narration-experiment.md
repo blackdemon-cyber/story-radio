@@ -1,6 +1,6 @@
 # Dual-engine narration: feasibility experiment (#26)
 
-**Status: experiment only.** Nothing here is loaded by the app. Progressive narration (#34) and its
+**Status: experiment, plus an opt-in desktop trial** (branch `claude/parallel-narration-trial`, owner approved building it). The trial is off by default. See *Desktop trial* below and `docs/parallel-narration-trial-test.md`. Progressive narration (#34) and its
 test builds at `fa452ec` are unchanged. Adoption needs lead review and an owner decision.
 
 ## What was built
@@ -149,3 +149,44 @@ The throughput behaviour is unchanged, so the long measurements above were not r
   - The Windows desktop app (WebView2) measured separately.
   - Tests for worker failure, cancel, edit, voice and chapter switches, ordering and the final handover in the app.
 - **Out of scope:** cache-policy or storage changes, new dependencies or downloads, and WebGPU. The shorter first sentence is a separate question.
+
+## Desktop trial (built; off by default)
+
+- **Setting:** Listen → Playback options → "Prepare with two voice engines" (`radio:parallel-narration`).
+  - Shown only when the build is not Android (`offlineAndroid` and `StorySpeech` absent), the page is cross-origin isolated, `hardwareConcurrency` is at least 4, and the pool is loaded.
+  - It is separate from progressive narration.
+- **When it applies:** in `read()` it is used only for chapters with more than one group whose voices are all bundled.
+- **Engines:** two `voice-worker.js` workers are created for the chapter. The second warms up only after the first is ready.
+- **Rendering:** `renderOnEngine` uses the same clip cache keys and format as `renderSpeech`.
+- **Delivery:** `StoryNarrationPool.runOrdered` delivers groups in order to the same `consume()` step as the one-engine path, which runs the progress update, the parts, the pauses and `groupReady()`.
+- **Cancellation:** `stop()` and every new generation abort the pool, which closes the engines.
+  - A group result for a stale ticket aborts the run.
+  - Both engines are closed when the chapter's run ends.
+  - The stall time limit is 5 minutes per group.
+- **Fallback:**
+  - A retired engine leaves the other to finish the chapter.
+  - If both fail, the remaining groups use the unchanged one-engine path (`renderSpeech`), and no rate is stored from that run.
+  - An error while handling a group, which is not an engine failure, is reported as before.
+- **Start policy:** the progressive start policy gets the effective rate (elapsed time per character). That rate is stored under a separate key, `…-parallel`, so a one-engine run is not seeded with the two-engine speed.
+- **Diagnostics:** `parallel`, `parallel-done` (retired, outOfOrder, maxBuffered), `engine-retired`, `parallel-fallback`, and `parallel` in the header.
+- **Tests:** `tests/narration-parallel.cjs`, run by `scripts/smoke.cjs`, with stub engines. They cover:
+  - Off by default, and not offered below 4 cores.
+  - Both engines used, groups handled in order, and the same recording bytes as one engine.
+  - Progressive start with an unchanged handover recording.
+  - Second engine failing to start, and both engines failing (fallback).
+  - Cancel closes the engines with nothing handled afterwards, and a voice change mid-chapter.
+  - Mutation checks: removing the abort in `stop()` or the fallback fails these tests.
+- **Actual playback:** `scripts/narration-benchmark.cjs --modes on,on+parallel` measures first speech through the app's `<audio>` element and records the recording's SHA-256.
+
+**Actual playback, real engines** (`docs/data/parallel-playback-2026-12-23.jsonl`). Same container, 760 characters, 4 groups, 46.1 s of audio, progressive narration on, 2 interleaved rounds:
+
+| | One engine | Two engines |
+|---|---|---|
+| First speech, through `<audio>` `playing` (s) | 127.4 / 121.9 | **75.7 / 77.8** |
+| Preparation finished (s) | 146.2 / 137.2 | 75.6 / 77.8 |
+| Underruns | 0 / 0 | 0 / 0 |
+| Peak browser RSS (MiB) | 1,587 / 1,680 | 2,199 / 2,199 |
+| Recording SHA-256 | `ea5d03d9…0970` | `ea5d03d9…0970` (identical) |
+
+With two engines this short chapter finished preparing before the policy started early playback, so first speech came at the end of preparation. That was still about 40% sooner than one engine's progressive start.
+
