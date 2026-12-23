@@ -98,13 +98,20 @@ async function pageRun({config,voice,mode}){
   const warm=await Promise.all(pool.map(async e=>{await e.call({voice,warm:true});return performance.now()-s0;}));
   const startup=performance.now()-s0;
   const t0=performance.now(),doneAt=[],deliveredAt=[],clips=[];
-  let cancel=false,killedAt=null,afterCancel=0;
-  const render=(e,i)=>e.call({voice:groups[i][2],text:groups[i][0],compact:true}).then(d=>{doneAt[i]=performance.now()-t0;return d;});
-  const result=await StoryNarrationPool.runOrdered({count:groups.length,engines:pool,render,cancelled:()=>cancel,
+  // The run is cancelled through an AbortSignal. Each render has its own signal: when the pool aborts it
+  // (cancel, failure, time-out) this caller terminates that engine, so the pool owns no workers.
+  const control=new AbortController();
+  let killedAt=null,afterCancel=0,dispatchedAfterCancel=0;
+  const render=(e,i,signal)=>{
+    if(control.signal.aborted)dispatchedAfterCancel++; // counted where work actually starts
+    signal.addEventListener('abort',()=>e.kill(),{once:true});
+    return e.call({voice:groups[i][2],text:groups[i][0],compact:true}).then(d=>{doneAt[i]=performance.now()-t0;return d;});
+  };
+  const result=await StoryNarrationPool.runOrdered({count:groups.length,engines:pool,render,signal:control.signal,
     onResult:(i,d)=>{
-      if(cancel)afterCancel++;
+      if(control.signal.aborted)afterCancel++;
       deliveredAt[i]=performance.now()-t0;clips[i]={pcm:d.pcm,hz:d.hz};
-      if(mode==='cancel'&&i===1){cancel=true;for(const e of pool)e.kill();killedAt=performance.now()-t0;}
+      if(mode==='cancel'&&i===1){control.abort();for(const e of pool)e.kill();killedAt=performance.now()-t0;}
       if(mode==='fail'&&i===0&&pool[1]){pool[1].kill();killedAt=performance.now()-t0;}
     }}).catch(e=>({error:String(e.message||e)}));
   const total=performance.now()-t0;
@@ -124,7 +131,7 @@ async function pageRun({config,voice,mode}){
   const sorted=[...lag].sort((a,b)=>a-b);
   return {groups:groups.map(g=>({chars:g[0].length,pause:g[1]})),warm:warm.map(Math.round),startupMs:Math.round(startup),
     totalMs:Math.round(total),doneAt:doneAt.map(Math.round),deliveredAt:deliveredAt.map(Math.round),audioSeconds,hashes,wav,
-    stats:result.stats||null,error:result.error||null,cancelled:!!result.cancelled,killedAt,afterCancel,
+    stats:result.stats||null,error:result.error||null,cancelled:!!result.cancelled,killedAt,afterCancel,dispatchedAfterCancel,
     lagP95:Math.round(sorted[Math.floor(sorted.length*0.95)]||0),lagMax:Math.round(sorted.at(-1)||0),longTasks,
     cores:navigator.hardwareConcurrency,deviceMemory:navigator.deviceMemory??null,isolated:crossOriginIsolated};
 }
@@ -191,7 +198,7 @@ async function trial(browser,config,mode){
     avgCoresBusy:+((after.cpu-before.cpu)/wall).toFixed(2),
     playback:mode==='normal'?[1,1.5,2].map(rate=>replay(r,rate)):null,
     wav:r.wav,hashes:r.hashes,doneAt:r.doneAt,deliveredAt:r.deliveredAt,
-    error:r.error,cancelled:r.cancelled,killedAtMs:r.killedAt===null?null:Math.round(r.killedAt),deliveredAfterCancel:r.afterCancel,
+    error:r.error,cancelled:r.cancelled,killedAtMs:r.killedAt===null?null:Math.round(r.killedAt),deliveredAfterCancel:r.afterCancel,dispatchedAfterCancel:r.dispatchedAfterCancel,dispatched:r.stats?.dispatched??null,
     env:{cores:r.cores,deviceMemory:r.deviceMemory,isolated:r.isolated}};
   fs.appendFileSync(out,JSON.stringify(row)+'\n');
   console.log(JSON.stringify({config,mode,startupMs:row.startupMs,firstGroupMs:row.firstGroupMs,totalMs:row.totalMs,prepPerAudio:row.prepPerAudio,
@@ -212,11 +219,28 @@ async function trial(browser,config,mode){
     if(!trialsOnly)for(let i=0;i<pairs;i++)for(const config of ['1x2','2x2',...alternatives])rows.push(await trial(browser,config,'normal'));
     rows.push(await trial(browser,'2x2','cancel'));
     rows.push(await trial(browser,'2x2','fail'));
-    // Equivalence: every normal and failure run against the first single-engine run.
+    // Checks: any problem makes the benchmark exit non-zero, after all rows are written.
+    const problems=[];
     const ref=rows.find(r=>r.config==='1x2'&&r.mode==='normal');
-    for(const r of rows.filter(r=>r.mode!=='cancel')){
+    if(!ref||!ref.wav)problems.push('no complete single-engine reference run');
+    for(const r of rows){
+      const label=r.config+' '+r.mode;
+      if(r.mode==='cancel'){
+        if(!r.cancelled)problems.push(label+': run did not report cancelled');
+        if(r.error)problems.push(label+': unexpected error '+r.error);
+        if(r.deliveredAfterCancel)problems.push(label+': '+r.deliveredAfterCancel+' groups delivered after cancel');
+        if(r.dispatchedAfterCancel)problems.push(label+': '+r.dispatchedAfterCancel+' groups dispatched after cancel');
+        continue;
+      }
+      if(r.error)problems.push(label+': unexpected error '+r.error);
+      if(r.hashes.length!==r.groups||!r.wav)problems.push(label+': incomplete ('+r.hashes.length+' of '+r.groups+' groups)');
+      if(r.mode==='fail'&&r.retired!==1)problems.push(label+': expected one retired engine, got '+r.retired);
+      if(!ref)continue;
       const same=r.hashes.filter((h,i)=>h===ref.hashes[i]).length;
-      console.log('equivalence',r.config,r.mode,'groups identical',same+'/'+ref.hashes.length,'final WAV identical',r.wav===ref.wav);
+      console.log('equivalence',label,'groups identical',same+'/'+ref.hashes.length,'final WAV identical',r.wav===ref.wav);
+      if(same!==ref.hashes.length||r.wav!==ref.wav)problems.push(label+': output differs from the single-engine reference');
     }
+    if(problems.length){console.error('BENCHMARK FAILED\n'+problems.join('\n'));process.exitCode=1;}
+    else console.log('all checks passed');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

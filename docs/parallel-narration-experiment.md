@@ -8,7 +8,7 @@ test builds at `fa452ec` are unchanged. Adoption needs lead review and an owner 
 - `reader/narration-pool.js`: `runOrdered()` renders groups on several engines and delivers them strictly in chapter order.
   - Work ahead of the next undelivered group is bounded: the window is engines + 1 groups, in flight plus buffered.
   - A failed engine is retired, and its group is retried on the remaining engines. With no engine left, the run fails.
-  - Cancellation stops dispatch and delivery at once.
+  - Cancellation (an `AbortSignal`) stops dispatch and delivery at once, and the run settles without waiting for in-flight renders. See *Scheduler hardening* below.
   - Unit tests: `tests/narration-pool.test.cjs`, run by `scripts/smoke.cjs`.
 - `scripts/parallel-narration-benchmark.cjs`: a manual benchmark with the real bundled engines (`voice-worker.js`, the app's message format).
   - It uses the app's own `spokenGroups()` and assembles the final WAV the way `read()` does.
@@ -90,10 +90,57 @@ Replayed playback with the adaptive policy. First speech is in seconds from the 
 - **Battery, heat and sustained throttling** on laptops and phones are unknown.
 - **Background tabs** may be throttled further with two engines. Not measured.
 
-## If adopted later (not part of this slice)
+## Scheduler hardening after lead review
 
-- A separate opt-in test flag, disabled by default and not tied to the progressive narration checkbox.
-- Enable only with at least 4 cores and on desktop. Fall back to one engine if the second fails to start, fails during a chapter, or memory is short.
-- Keep the generation ticket across both workers, the bounded window, contiguous delivery, and the unchanged final WAV and cache signature.
-- The progressive rate estimate must use the effective rate (wall time per character delivered). Otherwise the start policy would see half the real speed.
-- Tests for worker failure, cancel, edit, voice and chapter switches, ordering and the final handover, before any integration.
+The lead review of `aa44e1b` found a settlement bug:
+- If a fast engine waited on a full window while group 0 was pending, and the run was then cancelled before group 0 resolved successfully, the run promise never settled.
+- A check against the old code confirms it: still pending after 1 s.
+
+`runOrdered()` now has:
+- **Cancellation through an `AbortSignal`.** The run settles at once, wakes every waiting engine, and delivers or dispatches nothing more.
+- **Its own `AbortSignal` for each render.** The pool aborts it on cancel, failure or time-out, and the caller stops that engine (the benchmark terminates the worker). The pool never creates or terminates engines.
+- **Bounded settlement.** The promise settles on cancel, failure or completion without waiting for in-flight renders, and late results are ignored (`lateIgnored`).
+- **An optional per-render time-out** for a stalled engine. The stalled render is aborted and its group retried on another engine. If every engine stalls, the run fails within the limit.
+- **Contained `onResult` exceptions.** If `onResult` throws, the run fails, aborts the other in-flight renders and dispatches nothing more.
+- **A count of work actually dispatched** (`dispatched`). The benchmark separately counts renders that start after a cancel.
+
+`tests/narration-pool.test.cjs` uses hand-controlled renders, not timers, and covers these cases:
+- In-order delivery with the window bound.
+- The full-window cancel with an idle waiting engine and a late successful result.
+- A signal that is already cancelled.
+- Start-up failure (a synchronous throw).
+- A mid-chapter failure retried in order.
+- All engines failing.
+- A stalled engine, and all engines stalled.
+- `onResult` throwing.
+- One engine, zero groups, and no engines.
+
+The benchmark now exits non-zero after writing its rows when it finds any of these:
+- An unexpected error.
+- A missing or incomplete result.
+- Output that differs from the single-engine reference.
+- A cancel run that did not cancel, or delivered or dispatched anything after the cancel.
+- A failure trial without exactly one retired engine.
+
+The throughput behaviour is unchanged, so the long measurements above were not rerun.
+
+## Proposal: desktop-only prototype (needs an owner decision; not implemented)
+
+- **Switch:** a separate local test flag (`radio:parallel-narration`), off by default. It is not tied to the progressive narration checkbox and is never turned on automatically.
+- **Where:** the desktop app and desktop browsers only. Android stays on one engine.
+- **Engines:** at most 2 bundled engines, keeping the worker's existing thread choice. Device voices stay serialized.
+- **No RAM guess:** `hardwareConcurrency`/`deviceMemory` only decide whether to *offer* the flag, never whether there is free memory.
+  - The second engine starts only after the first is ready.
+  - If it fails to start, fails during a chapter or stalls past a time limit, the chapter continues on one engine and says so in the narration diagnostics.
+- **Integration points in `read()`:**
+  - The generation ticket (`sequence`) aborts the pool's signal on stop, chapter, voice or text change. Every worker is terminated on that abort.
+  - Groups still reach `groupReady()` contiguously.
+  - The session clip cache (`recentSpeech`) keeps its `[voice, line]` keys.
+  - The final WAV, the `recent` recording and its hash are unchanged, because the output is byte-identical.
+- **Progressive start policy:** must use the effective rate (wall time per character delivered).
+- **Before any adoption:**
+  - An actual playback benchmark with the app's `<audio>` path, not a replay.
+  - Owner laptop checks of memory, heat, battery and fan.
+  - The Windows desktop app (WebView2) measured separately.
+  - Tests for worker failure, cancel, edit, voice and chapter switches, ordering and the final handover in the app.
+- **Out of scope:** cache-policy or storage changes, new dependencies or downloads, and WebGPU. The shorter first sentence is a separate question.

@@ -1,62 +1,139 @@
 const assert=require('node:assert/strict');
 const {runOrdered}=require('../reader/narration-pool.js');
 
-// A fake engine finishes each group after a chosen delay, or fails.
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function engines(n){return Array.from({length:n},(_,id)=>({id,busy:0,done:[]}));}
+// Renders are controlled by hand: each call is held until the test resolves or rejects it,
+// so the order of completions is exact rather than timer-dependent.
+function controlled(){
+  const calls=[];
+  const render=(engine,i,signal)=>new Promise((resolve,reject)=>{
+    const call={engine,i,signal,resolve,reject,aborted:null};
+    signal.addEventListener('abort',()=>{call.aborted=signal.reason;});
+    calls.push(call);
+  });
+  const find=i=>calls.filter(c=>c.i===i).at(-1);
+  return {calls,render,find};
+}
+const tick=()=>new Promise(r=>setImmediate(r));
+async function settle(p,ms=200){
+  return Promise.race([p.then(v=>({value:v}),e=>({error:e})),new Promise(r=>setTimeout(()=>r('pending'),ms))]);
+}
+const engines=n=>Array.from({length:n},(_,id)=>({id}));
 
-// Exported as a promise so scripts/smoke.cjs can await it.
 module.exports=(async()=>{
-  // In-order delivery although later groups finish first; work ahead stays within the window.
+  // In-order delivery while later groups finish first; the window bounds work ahead.
   {
-    const delays=[40,5,5,30,5,5,20,5];let inFlight=0,maxInFlight=0;const order=[];
-    const r=await runOrdered({count:delays.length,engines:engines(2),window:3,
-      render:async(e,i)=>{inFlight++;maxInFlight=Math.max(maxInFlight,inFlight);await sleep(delays[i]);inFlight--;return 'g'+i;},
-      onResult:(i,v)=>order.push([i,v])});
-    assert.deepEqual(order.map(x=>x[0]),[0,1,2,3,4,5,6,7]);
-    assert.deepEqual(order.map(x=>x[1]),delays.map((_,i)=>'g'+i));
-    assert.ok(r.stats.maxAhead<=3,'window respected: '+r.stats.maxAhead);
-    assert.ok(maxInFlight<=2);
-    assert.ok(r.stats.outOfOrder>0,'later groups finished first');
-    assert.ok(r.stats.maxBuffered<=3,"buffer bounded by the window: "+r.stats.maxBuffered);
+    const c=controlled(),order=[];
+    const run=runOrdered({count:6,engines:engines(2),window:3,render:c.render,onResult:(i,v)=>order.push([i,v])});
+    await tick();
+    assert.deepEqual(c.calls.map(x=>x.i),[0,1]);
+    c.find(1).resolve('g1');await tick();
+    assert.deepEqual(c.calls.map(x=>x.i),[0,1,2],'engine 2 moves on to group 2');
+    c.find(2).resolve('g2');await tick();
+    assert.equal(c.calls.length,3,'window of 3 full: no group 3 while group 0 is pending');
+    assert.deepEqual(order,[]);
+    c.find(0).resolve('g0');await tick();
+    assert.deepEqual(order.map(x=>x[0]),[0,1,2]);
+    for(const i of [3,4,5]){await tick();c.find(i).resolve('g'+i);}
+    const r=(await settle(run)).value;
+    assert.deepEqual(order.map(x=>x[1]),['g0','g1','g2','g3','g4','g5']);
+    assert.equal(r.cancelled,false);assert.ok(r.stats.maxAhead<=3);assert.ok(r.stats.maxBuffered<=3);assert.ok(r.stats.outOfOrder>=2);
   }
-  // One engine reproduces the single-engine order and never buffers.
+  // The reviewed hang: a fast engine waits on a full window while group 0 is pending; cancel, then
+  // group 0 resolves successfully. The run settles at once, nothing is delivered or dispatched later,
+  // and every in-flight render is told to stop.
+  {
+    const c=controlled(),order=[],control=new AbortController();
+    const run=runOrdered({count:6,engines:engines(2),window:2,signal:control.signal,render:c.render,onResult:i=>order.push(i)});
+    await tick();
+    c.find(1).resolve('g1');await tick();
+    assert.equal(c.calls.length,2,'engine 2 is idle, waiting for room in the window');
+    control.abort();
+    const r=await settle(run);
+    assert.notEqual(r,'pending','settles without waiting for group 0');
+    assert.equal(r.value.cancelled,true);
+    assert.equal(c.find(0).aborted,'cancelled','in-flight render is aborted');
+    c.find(0).resolve('g0');await tick();await tick();
+    assert.deepEqual(order,[],'no delivery after cancel');
+    assert.equal(c.calls.length,2,'no dispatch after cancel');
+    assert.equal(r.value.stats.dispatched,2);
+  }
+  // Already-cancelled signal: nothing is dispatched.
+  {
+    const c=controlled(),control=new AbortController();control.abort();
+    const r=await settle(runOrdered({count:3,engines:engines(2),signal:control.signal,render:c.render,onResult:()=>{}}));
+    assert.equal(r.value.cancelled,true);assert.equal(c.calls.length,0);
+  }
+  // Start-up failure: an engine whose first render throws synchronously is retired; the other finishes.
   {
     const order=[];
-    const r=await runOrdered({count:5,engines:engines(1),render:async(e,i)=>{await sleep(1);return i;},onResult:i=>order.push(i)});
+    const r=await settle(runOrdered({count:4,engines:engines(2),
+      render:(e,i)=>{if(e.id===1)throw Error('worker failed to start');return Promise.resolve(i);},onResult:i=>order.push(i)}));
+    assert.deepEqual(order,[0,1,2,3]);assert.equal(r.value.stats.retired,1);
+  }
+  // Failure mid-chapter while the other engine waits on the window: its group is retried in order.
+  {
+    const c=controlled(),order=[];
+    const run=runOrdered({count:4,engines:engines(2),window:2,render:c.render,onResult:i=>order.push(i)});
+    await tick();
+    c.find(1).resolve(1);await tick();
+    c.find(0).reject(Error('worker crashed'));await tick();await tick();
+    const retried=c.find(0);
+    assert.equal(retried.engine.id,1,'group 0 retried on the remaining engine');
+    retried.resolve(0);
+    for(const i of [2,3]){await tick();c.find(i).resolve(i);}
+    const r=await settle(run);
+    assert.deepEqual(order,[0,1,2,3]);assert.equal(r.value.stats.retired,1);
+  }
+  // Every engine fails: the run rejects promptly, after delivering only the groups before the failure.
+  {
+    const order=[];
+    const r=await settle(runOrdered({count:6,engines:engines(2),
+      render:async(e,i)=>{if(i>=2)throw Error('out of memory');return i;},onResult:i=>order.push(i)}));
+    assert.match(String(r.error),/out of memory/);assert.deepEqual(order,[0,1]);
+  }
+  // Stalled engine: a render that never settles times out, is aborted, and its group is retried.
+  {
+    const c=controlled(),order=[];
+    const run=runOrdered({count:3,engines:engines(2),timeoutMs:50,
+      render:(e,i,signal)=>e.id===0?c.render(e,i,signal):Promise.resolve(i),onResult:i=>order.push(i)});
+    const r=await settle(run,1000);
+    assert.deepEqual(order,[0,1,2]);
+    assert.equal(c.find(0).aborted,'timeout','the stalled render is told to stop');
+    assert.equal(r.value.stats.timedOut,1);assert.equal(r.value.stats.retired,1);
+  }
+  // Every engine stalls: the run fails within the time limit instead of hanging.
+  {
+    const c=controlled();
+    const r=await settle(runOrdered({count:3,engines:engines(2),timeoutMs:30,render:c.render,onResult:()=>{}}),1000);
+    assert.match(String(r.error),/timed out/);
+    assert.ok(c.calls.every(x=>x.aborted==='timeout'||x.aborted==='failed'));
+  }
+  // onResult throws: the run fails, other in-flight renders are aborted, nothing more is dispatched.
+  {
+    const c=controlled();
+    const run=runOrdered({count:5,engines:engines(2),render:c.render,onResult:i=>{if(i===0)throw Error('storage full');}});
+    await tick();
+    c.find(1).resolve(1);await tick();
+    c.find(0).resolve(0);
+    const r=await settle(run);
+    assert.match(String(r.error),/storage full/);
+    const before=c.calls.length;
+    for(const x of c.calls.filter(x=>x.i>1))assert.equal(x.aborted,'failed');
+    for(const x of c.calls)x.resolve('late');await tick();await tick();
+    assert.equal(c.calls.length,before,'no dispatch after the failure');
+  }
+  // One engine reproduces the single-engine order and never buffers more than one group.
+  {
+    const order=[];
+    const r=(await settle(runOrdered({count:5,engines:engines(1),render:async(e,i)=>i,onResult:i=>order.push(i)}))).value;
     assert.deepEqual(order,[0,1,2,3,4]);assert.equal(r.stats.outOfOrder,0);assert.equal(r.stats.maxBuffered,1);
   }
-  // A failed engine is retired; its group is retried on the other engine and order holds.
+  // Zero groups, and no engines.
   {
-    const order=[],pool=engines(2);let failed=false;
-    const r=await runOrdered({count:6,engines:pool,
-      render:async(e,i)=>{await sleep(5);if(e.id===1&&!failed){failed=true;throw Error('worker crashed');}return i;},
-      onResult:i=>order.push(i)});
-    assert.deepEqual(order,[0,1,2,3,4,5]);assert.equal(r.stats.retired,1);
-  }
-  // Every engine fails: the run rejects after delivering only the groups that succeeded, in order.
-  {
-    const order=[];
-    await assert.rejects(runOrdered({count:6,engines:engines(2),
-      render:async(e,i)=>{await sleep(2);if(i>=2)throw Error('out of memory');return i;},onResult:i=>order.push(i)}),/out of memory/);
-    assert.deepEqual(order,[0,1]);
-  }
-  // Cancellation: no dispatch and no delivery after it, and the run reports cancelled.
-  {
-    let cancel=false;const order=[],started=[];
-    const run=runOrdered({count:20,engines:engines(2),cancelled:()=>cancel,
-      render:async(e,i)=>{started.push(i);await sleep(10);return i;},onResult:i=>order.push(i)});
-    await sleep(25);cancel=true;const atCancel={started:started.length,delivered:order.length};
-    const r=await run;await sleep(30);
-    assert.equal(r.cancelled,true);
-    assert.equal(order.length,atCancel.delivered,'nothing delivered after cancel');
-    assert.equal(started.length,atCancel.started,'nothing dispatched after cancel');
-    assert.ok(started.length<20);
-  }
-  // Zero groups resolves at once.
-  {
-    const r=await runOrdered({count:0,engines:engines(2),render:async()=>{throw Error('unused');},onResult:()=>{throw Error('unused');}});
-    assert.equal(r.cancelled,false);
+    const r=await settle(runOrdered({count:0,engines:engines(2),render:()=>{throw Error('unused');},onResult:()=>{throw Error('unused');}}));
+    assert.equal(r.value.cancelled,false);
+    const none=await settle(runOrdered({count:2,engines:[],render:()=>{throw Error('unused');},onResult:()=>{}}));
+    assert.match(String(none.error),/No speech engine/);
   }
   console.log('narration-pool unit tests passed');
 })();
