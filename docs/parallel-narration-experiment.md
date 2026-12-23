@@ -232,3 +232,22 @@ Six of these fail on `f9cc414`.
 | Two engines, progressive off | 57.7 s | 57.7 s | 0 | 2,207 MiB | `ea5d03d9…0970` (identical) |
 
 In this run progressive playback did start before preparation finished: early segments played and the full recording was attached afterwards. In the earlier two runs it did not, and the speed-up shown there was faster preparation only. Run times vary between runs of the same container, so these are examples, not guarantees.
+
+### Pre-adoption findings from lead review of `a56d803`
+
+The approved supervised-trial build stays pinned at `a56d803`, with artifacts 17639205933 and 17638051039. These fixes come after it.
+
+1. **Shared-clip wait.**
+   - A render waiting on a clip being prepared by the other engine now races that wait against its own abort.
+   - The abort listener is registered before the wait. The signal is checked after every await and before any cache write or return.
+   - Retirement is driven by the scheduler's own time-out through the render's signal (`reason: 'timeout'`), so an engine is retired and closed even when its promise ignores the abort. Each engine is retired once.
+   - `retired` also takes the scheduler's `stats.retired`, so a degraded run never stores a two-engine rate.
+2. **Platform check.** `userAgentData` counts only when `mobile` is false and the platform is explicitly Windows, macOS, Linux or Chrome OS. macOS with touch (iPad desktop mode) is excluded. An empty or unknown platform stays on one engine.
+3. **Windows verifier flake.** Not reproduced. The same check passes locally, and the rerun passed. If it happens again, the next step is to report stage, status and narration diagnostics timings in the verifier's error, with no manuscript text.
+
+New tests:
+- Shared-clip stall that ignores close: two `timeout` retirements, both engines closed, fallback with an identical recording, and no rate stored.
+- Cancel during a shared wait: everything closes, and nothing more is rendered or handled.
+- `userAgentData` with an empty platform, an unknown platform, and macOS with touch: not offered. Windows: offered.
+
+The shared-clip test fails on `a56d803`, which recorded no retirement at all. So do the platform tests.

@@ -31,7 +31,7 @@ function installStubs(){
           if(!m.warm)e.renders.push(m.text);
           const fail=(m.warm&&s.mode.failWarm.includes(id))||(s.mode.failAll&&!m.warm)||(!m.warm&&s.mode.failAfter?.(id,e.renders.length));
           // A stalled engine never answers (until it is closed).
-          if(!m.warm&&s.mode.stall?.(id,e.renders.length))return new Promise((_,no)=>{e.onClose=()=>no(Error('Voice engine stopped'));});
+          if(!m.warm&&s.mode.stall?.(id,e.renders.length))return new Promise((_,no)=>{e.onClose=()=>{if(!s.mode.ignoreClose)no(Error('Voice engine stopped'));};});
           return new Promise((ok,no)=>setTimeout(()=>{
             if(e.closed)return no(Error('Voice engine stopped'));
             if(fail)return no(Error('engine failed'));
@@ -237,7 +237,7 @@ module.exports=async browser=>{
     const {context,page}=await open(browser,{parallel:true});
     try{
       // Engine 1 is slowed so the chapter is still preparing when engine 0 is retired.
-      await page.evaluate(()=>{parallelGroupTimeoutMs=150;__stub.mode.delay=id=>id===1?150:5;__stub.mode.stall=(id,n)=>id===0&&n===2;});
+      await page.evaluate(()=>{parallelGroupTimeoutMs=150;__stub.mode.delay=id=>id===1?100:5;__stub.mode.stall=(id,n)=>id===0&&n===2;});
       await play(page);
       await page.waitForFunction(()=>JSON.parse(srNarrationDiagnostics()).events.some(e=>e.event==='engine-retired'),null,{timeout:5000,polling:10});
       assert.equal(await page.evaluate(()=>__stub.engines[0].closed&&generating),true,'retired engine closed while the chapter continues');
@@ -302,6 +302,10 @@ module.exports=async browser=>{
     ['iPad (desktop-class Safari)',()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>undefined});
       Object.defineProperty(Navigator.prototype,'userAgent',{configurable:true,get:()=>'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'});
       Object.defineProperty(Navigator.prototype,'maxTouchPoints',{configurable:true,get:()=>5});}],
+    ['userAgentData with an empty platform',()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>({mobile:false,platform:''})});}],
+    ['userAgentData with an unknown platform',()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>({mobile:false,platform:'Unknown'})});}],
+    ['userAgentData macOS with touch (iPad desktop mode)',()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>({mobile:false,platform:'macOS'})});
+      Object.defineProperty(Navigator.prototype,'maxTouchPoints',{configurable:true,get:()=>5});}],
     ['unknown platform',()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>undefined});
       Object.defineProperty(Navigator.prototype,'userAgent',{configurable:true,get:()=>'SomeBrowser/1.0'});}],
     ['Android app bridge',()=>{window.StorySpeech={postMessage(){}};}],
@@ -315,6 +319,46 @@ module.exports=async browser=>{
   {
     const {context,page}=await open(browser,{agent:()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>undefined});
       Object.defineProperty(Navigator.prototype,'userAgent',{configurable:true,get:()=>'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0'});}});
+    try{assert.equal(await page.evaluate(()=>parallelOffered()),true);}finally{await context.close();}
+  }
+  // Two groups share one line. Engine 0 stalls on it and ignores being closed; engine 1 waits on the shared clip.
+  // The scheduler's time-outs retire and close both engines, the standard engine finishes, and no rate is stored.
+  const SHARED='The shared line.\n\nThe shared line.\n\nA closing line.';
+  {
+    const expected=await referenceFor(browser,SHARED);
+    const {context,page}=await open(browser,{parallel:true,text:SHARED});
+    try{
+      await page.evaluate(()=>{parallelGroupTimeoutMs=150;__stub.mode.ignoreClose=true;__stub.mode.delay=id=>id===1?40:5;
+        __stub.mode.stall=(id,n)=>id===0&&n===1;});
+      await play(page);await prepared(page);
+      assert.equal(await recordingHash(page),expected);
+      const ev=await events(page);
+      const retired=ev.filter(e=>e.event==='engine-retired');
+      assert.deepEqual(retired.map(e=>e.reason),['timeout','timeout'],JSON.stringify(retired));
+      assert.ok(ev.some(e=>e.event==='parallel-fallback'));
+      assert.equal(await page.evaluate(()=>__stub.engines.every(e=>e.closed)),true,'both engines closed');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('radio:preparation-ms-per-character-af_heart-parallel')),null);
+    }finally{await context.close();}
+  }
+  // The same shared wait, cancelled: both engines close at once and nothing more is rendered or handled.
+  {
+    const {context,page}=await open(browser,{parallel:true,text:SHARED});
+    try{
+      await page.evaluate(()=>{__stub.mode.ignoreClose=true;__stub.mode.delay=id=>id===1?40:5;__stub.mode.stall=(id,n)=>id===0&&n===1;});
+      await play(page);
+      await page.waitForFunction(()=>__stub.engines.length===2&&__stub.engines[0].renders.length>=1); // engine 1 then waits on the shared clip
+      await page.waitForTimeout(100);
+      const before=await page.evaluate(()=>({renders:__stub.engines.reduce((n,e)=>n+e.renders.length,0),groups:JSON.parse(srNarrationDiagnostics()).events.filter(e=>e.event==='group').length}));
+      await page.evaluate(()=>stop());
+      await page.waitForTimeout(400);
+      const after=await page.evaluate(()=>({closed:__stub.engines.every(e=>e.closed),generating,
+        renders:__stub.engines.reduce((n,e)=>n+e.renders.length,0),groups:JSON.parse(srNarrationDiagnostics()).events.filter(e=>e.event==='group').length,sequential:__stub.sequential}));
+      assert.deepEqual(after,{closed:true,generating:false,renders:before.renders,groups:before.groups,sequential:0});
+    }finally{await context.close();}
+  }
+  // A desktop platform named in userAgentData is offered.
+  {
+    const {context,page}=await open(browser,{agent:()=>{Object.defineProperty(Navigator.prototype,'userAgentData',{configurable:true,get:()=>({mobile:false,platform:'Windows'})});}});
     try{assert.equal(await page.evaluate(()=>parallelOffered()),true);}finally{await context.close();}
   }
   console.log('narration-parallel browser tests passed');

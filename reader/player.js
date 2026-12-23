@@ -932,11 +932,16 @@ async function renderSpeech(line,voice,ticket){
 // Eligibility is not a free-memory measurement: the option is offered only on the Windows app or a
 // positively identified desktop browser with 4 or more cores. Unknown and mobile platforms stay on one engine.
 function desktopBrowser(){
+  const touchMac=()=>navigator.maxTouchPoints>1; // iPadOS in desktop mode reports a Mac
   const data=navigator.userAgentData;
-  if(data&&typeof data.mobile==='boolean')return !data.mobile&&!/android|ios/i.test(data.platform||'');
+  if(data&&typeof data.mobile==='boolean'){
+    // Only an explicit desktop platform counts; an empty or unknown platform stays on one engine.
+    if(data.mobile||!['Windows','macOS','Linux','Chrome OS','ChromeOS'].includes(data.platform))return false;
+    return !(data.platform==='macOS'&&touchMac());
+  }
   const ua=navigator.userAgent||'';
   if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua))return false;
-  if(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)return false; // iPadOS reports a desktop Mac
+  if(/Macintosh/.test(ua)&&touchMac())return false;
   return /Windows NT|Macintosh|X11|CrOS/.test(ua);
 }
 function parallelOffered(){
@@ -969,13 +974,17 @@ async function renderOnEngine({engine,ready},line,voice,signal,inflight){
   const key=JSON.stringify([voice,line]);
   if(recentSpeech.has(key)){const clip=recentSpeech.get(key);recentSpeech.delete(key);recentSpeech.set(key,clip);return {clip,cached:true};}
   if(signal.aborted)throw Error('Cancelled');
-  const pending=inflight.get(key);
-  if(pending){
-    try{return {clip:await pending,cached:true};}catch{/* render it here instead */}
-    if(signal.aborted)throw Error('Cancelled');
-  }
   const stopEngine=()=>engine.close();
   signal.addEventListener('abort',stopEngine,{once:true});
+  // Settles as soon as this render is aborted, even if the work it waits on never settles.
+  const aborted=new Promise((_,no)=>signal.addEventListener('abort',()=>no(Error('Cancelled')),{once:true}));
+  aborted.catch(()=>{});
+  try{
+  const pending=inflight.get(key);
+  if(pending){
+    try{const clip=await Promise.race([pending,aborted]);if(!signal.aborted)return {clip,cached:true};}catch{/* render it here instead */}
+    if(signal.aborted)throw Error('Cancelled');
+  }
   const work=(async()=>{
     await ready;
     if(signal.aborted)throw Error('Cancelled');
@@ -985,13 +994,14 @@ async function renderOnEngine({engine,ready},line,voice,signal,inflight){
   })();
   inflight.set(key,work);
   try{
-    const clip=await work;
+    const clip=await Promise.race([work,aborted]);
+    if(signal.aborted)throw Error('Cancelled');
     try{cacheSpeech(key,clip);}catch{/* the optional clip cache never stops narration */}
     return {clip,cached:false};
   }finally{
     if(inflight.get(key)===work)inflight.delete(key);
-    signal.removeEventListener('abort',stopEngine);
   }
+  }finally{signal.removeEventListener('abort',stopEngine);}
 }
 // Experimental progressive narration, off by default (Listen → Playback options). While a chapter is
 // generated, prepared groups play in bounded segments through the same <audio> element. When generation
@@ -1329,7 +1339,7 @@ async function read(){
     let from=0,fellBack=false,retired=0;
     if(parallel){
       const control=new AbortController();parallelRun=control;
-      const voice0=effectiveVoice(groups[0][2]),created=[],engines=[],inflight=new Map(),startedAt=new Map();
+      const voice0=effectiveVoice(groups[0][2]),created=[],engines=[],inflight=new Map(),startedAt=new Map(),retiredEngines=new Set();
       let consumeError=null;
       const notice=text=>{if(generating&&ticket===sequence)$('hint').textContent=text;};
       try{
@@ -1351,22 +1361,27 @@ async function read(){
         const run=await StoryNarrationPool.runOrdered({count:groups.length,engines,signal:control.signal,timeoutMs:parallelGroupTimeoutMs,
           render:(e,i,signal)=>{
             startedAt.set(i,performance.now());
+            // A failed or timed-out engine is retired and closed now, not at the end of the chapter. The scheduler's
+            // own time-out drives this, even when the render waits on a clip shared with the other engine.
+            const retire=(reason,name)=>{
+              if(retiredEngines.has(e)||control.signal.aborted||ticket!==sequence)return;
+              retiredEngines.add(e);e.engine.close();retired++;
+              noteNarration('engine-retired',{engine:engines.indexOf(e),group:i,reason,name});
+              notice('Continuing with one voice engine.');
+            };
+            const onAbort=()=>{if(signal.reason==='timeout')retire('timeout','TimeoutError');};
+            signal.addEventListener('abort',onAbort,{once:true});
             return renderOnEngine(e,groups[i][0],groups[i][2],signal,inflight).catch(error=>{
-              const reason=signal.aborted?signal.reason:'error';
-              // A failed or timed-out engine is retired and closed now, not at the end of the chapter.
-              if(reason!=='cancelled'&&reason!=='failed'&&!control.signal.aborted&&ticket===sequence){
-                e.engine.close();retired++;
-                noteNarration('engine-retired',{engine:engines.indexOf(e),group:i,reason:reason==='timeout'?'timeout':'error',name:error?.name||'Error'});
-                notice('Continuing with one voice engine.');
-              }
+              if(!signal.aborted)retire('error',error?.name||'Error');
               throw error;
-            });
+            }).finally(()=>signal.removeEventListener('abort',onAbort));
           },
           onResult:(i,r)=>{
             if(ticket!==sequence){control.abort();return;}
             try{consume(i,r.clip,r.cached,performance.now()-startedAt.get(i));}catch(error){consumeError=error;throw error;}
             from=i+1;
           }});
+        retired=Math.max(retired,run.stats.retired);
         noteNarration('parallel-done',{cancelled:run.cancelled,retired,outOfOrder:run.stats.outOfOrder,maxBuffered:run.stats.maxBuffered});
       }catch(error){
         // An error while handling a prepared group is not an engine failure: report it as before.
