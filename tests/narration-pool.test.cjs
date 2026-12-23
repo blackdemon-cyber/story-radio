@@ -57,6 +57,44 @@ module.exports=(async()=>{
     assert.equal(c.calls.length,2,'no dispatch after cancel');
     assert.equal(r.value.stats.dispatched,2);
   }
+  // Abort right after runOrdered returns, before any microtask runs: render is never called.
+  {
+    const c=controlled(),control=new AbortController();
+    const run=runOrdered({count:4,engines:engines(2),signal:control.signal,render:c.render,onResult:()=>{}});
+    control.abort();
+    const r=await settle(run);await tick();await tick();
+    assert.equal(r.value.cancelled,true);assert.equal(c.calls.length,0,'no render after an immediate abort');
+    assert.equal(r.value.stats.dispatched,0);
+  }
+  // Cancel synchronously from inside the first render: the second engine's queued render never starts.
+  {
+    const c=controlled(),control=new AbortController();
+    const run=runOrdered({count:4,engines:engines(2),signal:control.signal,
+      render:(e,i,signal)=>{const p=c.render(e,i,signal);if(i===0)control.abort();return p;},onResult:()=>{}});
+    const r=await settle(run);await tick();await tick();
+    assert.equal(r.value.cancelled,true);
+    assert.deepEqual(c.calls.map(x=>x.i),[0],'only the render that cancelled was called');
+    assert.equal(r.value.stats.dispatched,1);
+  }
+  // Cancel with a time limit while the caller never settles its render: no time-out fires afterwards.
+  {
+    const c=controlled(),control=new AbortController();
+    const run=runOrdered({count:3,engines:engines(2),timeoutMs:40,signal:control.signal,render:c.render,onResult:()=>{}});
+    await tick();control.abort();
+    const r=await settle(run);
+    await new Promise(res=>setTimeout(res,120));
+    assert.equal(r.value.cancelled,true);assert.equal(r.value.stats.timedOut,0,'no time-out after cancel');
+    assert.equal(c.calls.length,2);
+  }
+  // A failure with a time limit clears the other attempts' timers.
+  {
+    const c=controlled();
+    const run=runOrdered({count:3,engines:engines(2),timeoutMs:40,render:c.render,onResult:i=>{if(i===0)throw Error('stop');}});
+    await tick();c.find(0).resolve(0);
+    const r=await settle(run);
+    await new Promise(res=>setTimeout(res,120));
+    assert.match(String(r.error),/stop/);
+  }
   // Already-cancelled signal: nothing is dispatched.
   {
     const c=controlled(),control=new AbortController();control.abort();

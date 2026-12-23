@@ -103,7 +103,9 @@ async function pageRun({config,voice,mode}){
   const control=new AbortController();
   let killedAt=null,afterCancel=0,dispatchedAfterCancel=0;
   const render=(e,i,signal)=>{
-    if(control.signal.aborted)dispatchedAfterCancel++; // counted where work actually starts
+    if(control.signal.aborted)dispatchedAfterCancel++; // counted where render is actually called
+    // Never start work on an aborted signal: an abort before this point fires no listener.
+    if(signal.aborted)return Promise.reject(Error('cancelled before start'));
     signal.addEventListener('abort',()=>e.kill(),{once:true});
     return e.call({voice:groups[i][2],text:groups[i][0],compact:true}).then(d=>{doneAt[i]=performance.now()-t0;return d;});
   };

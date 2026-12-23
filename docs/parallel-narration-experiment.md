@@ -103,11 +103,16 @@ The lead review of `aa44e1b` found a settlement bug:
 - **An optional per-render time-out** for a stalled engine. The stalled render is aborted and its group retried on another engine. If every engine stalls, the run fails within the limit.
 - **Contained `onResult` exceptions.** If `onResult` throws, the run fails, aborts the other in-flight renders and dispatches nothing more.
 - **A count of work actually dispatched** (`dispatched`). The benchmark separately counts renders that start after a cancel.
+- **No render after a cancel** (follow-up review of `4987f78`):
+  - The queued render checks the run state and its signal before calling `render`, so an abort right after `runOrdered()` returns, or from inside another render, starts no work.
+  - `dispatched` counts actual `render` calls.
+  - Time-out timers are cleared when the run ends, even if a caller never settles a render.
+  - The benchmark's engine wrapper refuses an already-aborted signal.
 
 `tests/narration-pool.test.cjs` uses hand-controlled renders, not timers, and covers these cases:
 - In-order delivery with the window bound.
 - The full-window cancel with an idle waiting engine and a late successful result.
-- A signal that is already cancelled.
+- A signal that is already cancelled, an abort immediately after `runOrdered()` returns, a cancel from inside the first render, and no time-out firing after a cancel or failure.
 - Start-up failure (a synchronous throw).
 - A mid-chapter failure retried in order.
 - All engines failing.
